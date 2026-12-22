@@ -8,6 +8,7 @@ export interface Exterior {
   group: THREE.Group; body: THREE.Group; wheels: THREE.Group[]; // FL FR RL RR
   brake: THREE.MeshStandardMaterial; head: THREE.MeshBasicMaterial; paint: THREE.MeshPhysicalMaterial; blink: THREE.MeshBasicMaterial;
   lod?: THREE.LOD; modelled?: THREE.MeshStandardMaterial[]; tint?: (c: number) => void; lamps?: { value: number };
+  /** How fast the wheels turn, so they can blur. */ roll?: (omega: number) => void;
   setOpacity(v: number): void;
 }
 type P = [number, number]; // z (forward), y

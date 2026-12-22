@@ -26,6 +26,9 @@ Tsukimori is fictional, about 24 by 24 km. Nothing is stored: `city.ts` answers 
 - Force feedback is built from the HID descriptor the device reports. Unknown layout: it stays off and says why.
 - Saves are in localStorage with an export code. No backend.
 
+- Wheels are built in code (`src/render/wheels.ts`), round and level with the widest part of the arch over them. The wheels in the model files are slightly crooked and carry scraps of bodywork, so they are not used. Above about 25 km/h the spokes fade into a blurred disc; without it they seem to jump about.
+- The cars on the title screen look out for traffic and each other with the same `mind` rivals use in a race, and are solid.
+
 ## Force feedback safety (src/input/ffb.ts)
 Off at start, first enabled at 20%, hard ceiling 80%, full-scale change limited to 9 per second, each effect lasts 120 ms, requests go stale after 90 ms. Zero on pause, menus, a hard crash (0.4 s), lost focus, hidden tab, disconnect or error. F9 turns it off. Tests use a simulated wheel. Behaviour on real hardware has to be checked by a person.
 
@@ -65,7 +68,7 @@ Payout: first win ¥60,000, repeat ¥30,000, clean +¥10,000, up to +¥10,000 fo
 
 Every Tripo prompt asked for an original, fictional design with no logos, badges or text. The tuned cars asked for wide arches, deep front lips, large wings and low ride height; the taxi and truck asked for plain everyday vehicles. The player's car asked for a new face, tail and roofline; its full-width light bars are painted on by the shader because the raw model came with ordinary round lamps. The hand asked for a leather driving glove closed around a rim.
 
-`tools/build-cars.mjs` turns each raw car into a body, a distance version and one wheel used four times, and moves the wheels to the right pivots. `tools/build-hand.mjs` does the glove. Paint, lamps and glove colours are applied by shaders in `src/render/carbody.ts` and `cockpit.ts`, so one body can be any colour. The cockpit is built in code.
+`tools/build-cars.mjs` turns each raw car into a body, a distance version and one wheel (no longer used by the game), and finds the right pivots. `tools/build-hand.mjs` does the glove. Paint, lamps and glove colours are applied by shaders in `src/render/carbody.ts` and `cockpit.ts`, so one body can be any colour. The cockpit is built in code.
 
 ## Not verified
 - How long the loading screens last on a real computer. In a software renderer they are slow, and most of that is the first draw.

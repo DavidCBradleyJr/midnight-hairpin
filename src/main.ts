@@ -25,7 +25,7 @@ import { WheelForce, steeringForce } from './input/ffb';
 import { Sound } from './audio/audio';
 import { fmt, Timer } from './game/race';
 import { buildRace, crossing, toRoad, type Race } from './game/course';
-import { Unit, setOn } from './game/unit';
+import { Unit, setOn, mind, moverOf, type Minder } from './game/unit';
 import { route as directions, type Step } from './game/nav';
 import { payout, tuned, type Payout } from './game/economy';
 import * as Save from './game/save';
@@ -148,8 +148,8 @@ class Game {
 
   // ------------------------------------------------------------------ flow
   toTitle() {
-    this.send(); this.race = null; this.timer = null; this.mode = 'title'; const road = toRoad(directions(crossing(4, -8), crossing(-12, 28), null, 1, true), 'title'), race: Race = { road, start: 40, finish: road.length - 60, splits: [], way: null, side: 0, turns: [], street: true }; this.titleRace = race; for (let i = 0; i < road.n; i++) road.halfWidth[i] = 6; const line = new Line(road, CALM, kaze.halfWidth, 0.93); for (let i = 0; i < road.n; i++) line.v[i] = Math.min(line.v[i], 24); this.auto = new Driver(this.car, line, CALM); this.auto.recover = (p, d) => setOn(this.car, race, p.s, d, 8);
-    this.bring(rivalById.get('akatsuki')!); this.units[0].enter(race); setOn(this.car, race, 190, 1.6, 17); setOn(this.units[0].car, race, 176, 1.6, 17); this.settle(); this.ui.title();
+    this.send(); this.race = null; this.timer = null; this.mode = 'title'; const road = toRoad(directions(crossing(4, -8), crossing(-12, 28), null, 1, true), 'title'), race: Race = { road, start: 40, finish: road.length - 60, splits: [], way: null, side: 0, turns: [], street: true }; this.titleRace = race; for (let i = 0; i < road.n; i++) road.halfWidth[i] = 6; const line = new Line(road, CALM, kaze.halfWidth, 0.93); for (let i = 0; i < road.n; i++) line.v[i] = Math.min(line.v[i], 24); this.auto = new Driver(this.car, line, CALM); const clear = (p: { x: number; z: number }) => [...this.traffic.agents, this.car, ...this.units.map(u => u.car)].filter(q => near(q, p) < 7).length < 2; this.traffLimit = Infinity; this.auto.recover = (p, d) => { if (clear(p)) setOn(this.car, race, p.s, d, 8); };
+    this.bring(rivalById.get('akatsuki')!); this.units[0].enter(race); { const u = this.units[0], put = u.driver.recover!; u.driver.recover = (p, d) => { if (clear(p)) put(p, d); }; } setOn(this.car, race, 190, 1.6, 17); setOn(this.units[0].car, race, 176, 1.6, 17); this.settle(); this.ui.title();
   }
   private titleRace!: Race;
   /** One click: straight into a rolling car, downtown. */
@@ -199,7 +199,7 @@ class Game {
 
   // ------------------------------------------------------------------ simulation
   step(dt: number) {
-    const { car } = this; if (this.mode === 'title') { const u = this.units[0], a = this.auto!; a.limit = this.traffLimit; a.update(dt); car.step(dt); if (u) { u.driver.hold = false; u.driver.limit = Math.max(4, car.u + (a.on.s - u.driver.on.s - 13) * 0.6); u.driver.update(dt); u.car.step(dt); } if (a.on.s > this.titleRace.finish) { this.toTitle(); } return; }
+    const { car } = this; if (this.mode === 'title') { const u = this.units[0], a = this.auto!; a.limit = this.traffLimit; a.update(dt); car.step(dt); if (u) { u.driver.hold = false; u.driver.limit = Math.min(u.jam, Math.max(0, car.u + (a.on.s - u.driver.on.s - 13) * 0.6)); u.driver.update(dt); u.car.step(dt); } if (a.on.s > this.titleRace.finish) { this.toTitle(); } return; }
     const i = this.input, c = car.controls; c.steer = i.steer; c.throttle = i.throttle; c.brake = i.brake; c.clutch = i.clutch; c.handbrake = i.handbrake;
     if (this.mode === 'grid') { c.brake = 1; c.handbrake = 1; if (car.gearbox.mode === 'auto') car.gearbox.gear = 1; }
     if (this.mode === 'after' && this.result) { c.throttle = Math.min(c.throttle, 0.4); if (this.race && this.prog.s > this.race.finish + 60) c.brake = 1; }
@@ -217,7 +217,7 @@ class Game {
       }
     }
   }
-  private revHold = 0; private crashed = 0; private cutting = false; private traffLimit = Infinity;
+  private revHold = 0; private crashed = 0; private cutting = false; private traffLimit = Infinity; private seen: Minder['seen'] = [];
   /** Seconds behind (+) or ahead (-) of the leading rival at this point on the road. */
   gap(): number | null {
     if (!this.timer) return null; let worst: number | null = null; const s = this.prog.s; for (const u of this.units) { const r = u.trace!.at(s), d = r !== null ? this.timer.time - r : -(s - u.driver.on.s) / Math.max(8, u.car.u); if (worst === null || d > worst) worst = d; } return worst;
@@ -247,7 +247,7 @@ class Game {
   /** Traffic, rivals and directions: everything that notices where you are. */
   private around(dt: number) {
     const c = this.car, me = { x: c.x, z: c.z, y: this.surface.y, speed: c.u, h: c.yaw }, R = this.race; const T = this.traffic, Q = this.pipe.q.traffic; T.max = R ? (R.way ? Math.min(Q, 7) : Math.min(Q, 13)) : Q; T.update(dt, me, this.surface.way, [me, ...this.units.map(u => ({ x: u.car.x, z: u.car.z, y: u.surface.y, speed: u.car.u, h: u.car.yaw }))]); shared.uClock.value = T.time;
-    const parked = this.mode === 'cruise' ? [...this.units.map(u => u.mover), ...this.crowd.flatMap(q => q.at ?? [])] : []; this.surface.movers = [...T.agents, ...parked]; this.tStep -= dt; if (this.tStep <= 0) { this.tStep = 0.05; if (this.mode === 'title') { for (const u of this.units) u.surface.movers = []; this.surface.movers = []; } else for (const u of this.units) { if (this.mode === 'cruise' && !this.escort) continue; u.surface.movers = T.agents; if (this.escort) { const left = u.driver.line.road.length - 4 - u.driver.on.s; if (left < 1.5) { this.escort = false; u.car.placeAt(u.car.x, u.car.z, u.car.yaw, 0); u.car.controls.brake = 1; this.gather(this.meets.get('mochi')!.stop); continue; } u.driver.limit = Math.min(Math.sqrt(Math.max(0, 5 * left)), near(u.car, c) < 90 ? 15 : near(u.car, c) < 170 ? 11 : 6, u.mind(T.agents)); } else u.jam = u.mind(T.agents); } }
+    const parked = this.mode === 'cruise' ? [...this.units.map(u => u.mover), ...this.crowd.flatMap(q => q.at ?? [])] : []; this.surface.movers = [...T.agents, ...parked]; this.tStep -= dt; if (this.tStep <= 0) { this.tStep = 0.05; if (this.mode === 'title') { const mine = moverOf(c, this.surface.y); this.traffLimit = mind({ car: c, driver: this.auto!, surface: this.surface, seen: this.seen }, T.agents); for (const u of this.units) { u.surface.movers = T.agents; u.jam = u.mind([...T.agents, mine]); } } else for (const u of this.units) { if (this.mode === 'cruise' && !this.escort) continue; u.surface.movers = T.agents; if (this.escort) { const left = u.driver.line.road.length - 4 - u.driver.on.s; if (left < 1.5) { this.escort = false; u.car.placeAt(u.car.x, u.car.z, u.car.yaw, 0); u.car.controls.brake = 1; this.gather(this.meets.get('mochi')!.stop); continue; } u.driver.limit = Math.min(Math.sqrt(Math.max(0, 5 * left)), near(u.car, c) < 90 ? 15 : near(u.car, c) < 170 ? 11 : 6, u.mind(T.agents)); } else u.jam = u.mind(T.agents); } }
     for (const a of T.agents) { const d = Math.hypot(a.x - c.x, a.z - c.z); if (d < 5.5 && Math.abs(a.y - me.y) < 3) { if (!this.passed.has(a)) { this.passed.add(a); const rel = Math.hypot(a.vx - Math.sin(c.yaw) * c.u, a.vz - Math.cos(c.yaw) * c.u); if (rel > 7 && this.mode !== 'title') this.sound.whoosh(Math.sign((a.z - c.z) * Math.sin(c.yaw) - (a.x - c.x) * Math.cos(c.yaw)), rel); } } else if (d > 20) this.passed.delete(a); }
     if (this.mode === 'race' && R) { const d = Math.hypot(this.prog.x - c.x, this.prog.z - c.z); this.lost = d > 45 || (c.u < 1 && this.timer!.time > 6) ? this.lost + dt : 0; if (d > 45) { let bs = this.prog.s, m = 16; for (let s = bs; s < Math.min(R.finish - 20, bs + 350); s += 4) { const q = Math.hypot(R.road.x[s | 0] - c.x, R.road.z[s | 0] - c.z); if (q < m) { m = q; bs = s; } } if (m < 16) R.road.locate(c.x, c.z, bs, this.prog); } if (this.lost > 3) { this.lost = 0; this.ui.toast('Press R to get back on the course.'); } }
     if (this.mode !== 'cruise') return; this.look -= dt; if (this.look <= 0) { this.look = 0.5; this.discover(); }
@@ -271,7 +271,7 @@ class Game {
     const yaw = car.yaw + car.r * lead, x = car.x + (car.u * Math.sin(yaw) + car.v * Math.cos(yaw)) * lead, z = car.z + (car.u * Math.cos(yaw) - car.v * Math.sin(yaw)) * lead; const p = surface.probe(x, z, pt), crown = surface.way?.kind === 'pass' ? 0.035 * (1 - Math.min(1, (p.d / p.halfWidth) ** 2)) : surface.way?.kind === 'ramp' ? 0.012 : 0;
     const gz = tA.set(Math.sin(p.h), p.grade, Math.cos(p.h)), gl = tB.set(Math.cos(p.h), -Math.tan(p.bank), -Math.sin(p.h)), up = tC.crossVectors(gz, gl).normalize(), f = tD.set(Math.sin(yaw), 0, Math.cos(yaw)); f.addScaledVector(up, -f.dot(up)).normalize(); const l = gl.crossVectors(up, f);
     rig.quaternion.setFromRotationMatrix(tM.makeBasis(l, up, f)); rig.position.set(x, p.y + crown, z);
-    ext.body.rotation.set(car.pitch * 1.25, 0, -car.roll * 1.25); ext.body.position.y = car.heave; ext.wheels.forEach((w, i) => { spin[i] = (spin[i] + car.wheels[i].omega * dt) % (Math.PI * 2); w.getObjectByName('spin')!.rotation.x = spin[i]; w.rotation.y = i < 2 ? car.steerAngle : 0; });
+    ext.body.rotation.set(car.pitch * 1.25, 0, -car.roll * 1.25); ext.body.position.y = car.heave; ext.wheels.forEach((w, i) => { spin[i] = (spin[i] + car.wheels[i].omega * dt) % (Math.PI * 2); w.getObjectByName('spin')!.rotation.x = spin[i]; w.rotation.y = i < 2 ? car.steerAngle : 0; }); ext.roll?.(car.u / car.spec.tireRadius);
     ext.brake.emissiveIntensity = car.controls.brake > 0.05 ? 7 : 0.9;
   }
   /** Direction of the road some way ahead, for the driver's eyes. */
