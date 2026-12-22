@@ -1,7 +1,7 @@
 # Notes
 
 ## Where things stand
-Stage 2, the open city, is playable: free roam, traffic, map with directions and fast travel, seven races, garage parts and paint, saves. Next stages: content (DJ Velvet, Dr. Shimizu, Last Bus, more cars, more stations, fog and rain that change by the hour), then launch (win card, photo mode, replay, credits).
+Stage 2, the open city, is playable: free roam, traffic, map with directions and fast travel, ten races that start at gas stations and mini markets, garage parts and paint, saves. Next stages: content (DJ Velvet, Dr. Shimizu, Last Bus, more cars, more stations, fog and rain that change by the hour), then launch (win card, photo mode, replay, credits).
 
 ## The city (src/world/city.ts)
 Tsukimori is fictional, about 24 by 24 km. Nothing is stored: `city.ts` answers questions about any point (which street, which block, how high, how bright) and the renderer builds chunks around the car. Streets are a bent grid with 96 m blocks; `ways` are the roads that leave the grid: inner and outer expressway loops, four spokes, ramps, a skyline road and Kurosugi Pass.
@@ -9,9 +9,12 @@ Tsukimori is fictional, about 24 by 24 km. Nothing is stored: `city.ts` answers 
 - `Surface` is what a car stands on. Each car owns one because it remembers whether it is on the deck or on the street below.
 - `Traffic` keeps up to 44 cars near the player. They follow signals, keep distance, turn, and wait for fast cars at crossings. They are solid but simple: no tyre physics.
 - Street races are two crossings and the shortest streets between them. Mountain and expressway races are a stretch of a way. Traffic stays on during races, thinner.
+- `stations` are the lots where rivals wait. The empty block, the solid pumps and shops, the parking bays and the map pin all come from that one list. `src/render/stations.ts` draws them.
+- Ramps land at the kerb and take the outside lane for a while. `freeWidth` tells traffic how much street is left beside them.
 - Rivals look down the course for traffic, choose a clear lane or brake (`Unit.mind`).
 
 ## Decisions
+- Changes of scene go through `Game.change`: loading screen up, wheel force zero, clock stopped, blocks built about 9 ms at a time, one frame drawn, screen away. The moving lines use CSS transforms so they keep going while a block is being built. With `?manual=1` it all happens at once, for tests.
 - Own physics at 480 Hz, no physics engine. Guard rail contact is solved in road coordinates (distance along, distance across), which is cheap and cannot tunnel. Revisit if the open world needs free-standing objects.
 - Rivals drive the same `Vehicle` as the player, with their own style numbers. No rubber-banding.
 - Races start side by side. The rival turns translucent when the cars overlap. First win on a course pays most, repeats pay less, a loss still pays a little.
@@ -35,9 +38,10 @@ Mochi takes about 118 s. Simulated players (`npx vite-node tools/balance.ts`): f
 Payout: first win ¥60,000, repeat ¥30,000, clean +¥10,000, up to +¥10,000 for margin, a loss pays ¥5,000.
 
 ## Tools
-- `node tools/play.mjs [first|city|wheel|<rival id>]` plays the game in a browser and checks each step. Set `PORT` to run several at once.
+- `node tools/play.mjs [first|city|wheel|loading|<rival id>]` plays the game in a browser and checks each step. Set `PORT` to run several at once.
 - `node tools/shot.mjs a night:street/0,0:14 deck:way/c1,1200:30 twins:race/tanuki,1500:35` takes screenshots from chosen spots.
 - `npx vite-node tools/courses.ts [rival id] [traffic]` drives every course and reports times and contacts. `tools/citymap.ts` draws the plan.
+- `npx vite-node tools/offroad.ts [traffic|escort|ramps|<rival id>]` measures how far cars stray past the kerb.
 - `npx vite-node tools/simulate.ts` prints performance figures. `npm run music` renders the songs again.
 
 ## Assets
@@ -46,13 +50,14 @@ Payout: first win ¥60,000, repeat ¥30,000, clean +¥10,000, up to +¥10,000 fo
 | City, roads, trees, signs, shop fronts, cockpit, textures | Generated in code |
 | Four songs in `public/radio` | Generated in code by `tools/music`. Placeholders |
 | Engine, tyres, turbo, wind | Synthesised live |
-| Car bodies `hayate`, `mochi`, `hatch`, `mid`, `taxi`, `truck` and the gloved `hand` in `public/models` | Tripo text to 3D, 2026-12-22 |
+| Car bodies `kaze` (the player's), `hayate`, `mochi`, `hatch`, `mid`, `taxi`, `truck` and the gloved `hand` in `public/models` | Tripo text to 3D, 2026-12-22 |
 
-Every Tripo prompt asked for an original, fictional design with no logos, badges or text. The tuned cars asked for wide arches, deep front lips, large wings and low ride height; the taxi and truck asked for plain everyday vehicles. The hand asked for a leather driving glove closed around a rim.
+Every Tripo prompt asked for an original, fictional design with no logos, badges or text. The tuned cars asked for wide arches, deep front lips, large wings and low ride height; the taxi and truck asked for plain everyday vehicles. The player's car asked for a new face, tail and roofline; its full-width light bars are painted on by the shader because the raw model came with ordinary round lamps. The hand asked for a leather driving glove closed around a rim.
 
 `tools/build-cars.mjs` turns each raw car into a body, a distance version and one wheel used four times, and moves the wheels to the right pivots. `tools/build-hand.mjs` does the glove. Paint, lamps and glove colours are applied by shaders in `src/render/carbody.ts` and `cockpit.ts`, so one body can be any colour. The cockpit is built in code.
 
 ## Not verified
+- How long the loading screens last on a real computer. In a software renderer they are slow, and most of that is the first draw.
 - Frame rate on a real graphics card. All checks so far ran on a software renderer.
 - How any of the audio sounds.
 - Phone tilt steering, and frame rate on phones.

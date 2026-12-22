@@ -6,13 +6,15 @@ import { chain } from './shared';
 
 /** A lamp on the body, found by position: centre x (mirrored), y, radius x, radius y, and slant. */
 type Lamp = [number, number, number, number, number?];
-export interface BodyDef { file: string; repaint: boolean; wheelX: number; wheelZ: number; radius: number; plate: [number, number]; front: number; rear: number; head: Lamp[]; tail: Lamp[] }
+export interface BodyDef { file: string; repaint: boolean; wheelX: number; wheelZ: number; radius: number; plate: [number, number]; front: number; rear: number; head: Lamp[]; tail: Lamp[]; /** Thin lamps right across the car: half width, height, half thickness, and for the rear a black panel behind it (half height). */ bars?: { head: [number, number, number]; tail: [number, number, number, number] } }
 export const BODIES = {
+  kaze: { file: 'kaze', repaint: true, wheelX: 0.75, wheelZ: 1.2625, radius: 0.347, plate: [0.45, -2.155], front: 1.6, rear: -1.7, head: [[0.42, 0.255, 0.11, 0.034]], tail: [], bars: { head: [0.62, 0.325, 0.009], tail: [0.8, 0.675, 0.016, 0.095] } },
   hayate: { file: 'hayate', repaint: true, wheelX: 0.8, wheelZ: 1.2625, radius: 0.337, plate: [0.4, -2.2], front: 1.6, rear: -1.7, head: [[0.72, 0.335, 0.15, 0.022, -0.35]], tail: [[0.66, 0.68, 0.055, 0.055], [0.475, 0.68, 0.055, 0.055]] },
   mochi: { file: 'mochi', repaint: false, wheelX: 0.82, wheelZ: 1.05, radius: 0.321, plate: [0.6, -1.62], front: 1.2, rear: -1.3, head: [[0.54, 0.65, 0.092, 0.092], [0.34, 0.56, 0.065, 0.065]], tail: [[0.64, 0.74, 0.1, 0.12]] },
   hatch: { file: 'hatch', repaint: true, wheelX: 0.83, wheelZ: 1.2, radius: 0.37, plate: [0.72, -2.02], front: 1.6, rear: -1.6, head: [[0.575, 0.69, 0.14, 0.06]], tail: [[0.53, 0.8, 0.25, 0.05]] },
   mid: { file: 'mid', repaint: true, wheelX: 0.81, wheelZ: 1.31, radius: 0.372, plate: [0.5, -2.2], front: 1.6, rear: -1.7, head: [[0.63, 0.35, 0.05, 0.05], [0.63, 0.23, 0.045, 0.045]], tail: [[0.63, 0.73, 0.15, 0.035, 0.2]] },
 } satisfies Record<string, BodyDef>;
+const f4 = (v: number) => v.toFixed(4);
 export type BodyId = keyof typeof BODIES;
 
 export const lampGlsl = `
@@ -41,11 +43,13 @@ export async function fitBody(base: string, ext: Exterior, id: BodyId, paint: nu
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCar; varying vec3 vCarN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCar = position; vCarN = normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vCar; varying vec3 vCarN; uniform vec3 uPaint; uniform float uBrake, uHead;${lampGlsl}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-          ${def.repaint ? `{ vec3 b = diffuseColor.rgb; float lo = min(b.r, min(b.g, b.b)), hi = max(b.r, max(b.g, b.b)); float k = smoothstep(.3, .55, lo) * smoothstep(.3, .12, hi - lo); diffuseColor.rgb = mix(b, uPaint * (.55 + .45 * b), k); }` : ''}`)
+          ${def.repaint ? `{ vec3 b = diffuseColor.rgb; float lo = min(b.r, min(b.g, b.b)), hi = max(b.r, max(b.g, b.b)); float k = smoothstep(.3, .55, lo) * smoothstep(.3, .12, hi - lo); diffuseColor.rgb = mix(b, uPaint * (.55 + .45 * b), k); }` : ''}
+          ${def.bars ? `if (vCar.z < ${f4(def.rear)}) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012), smoothstep(${f4(def.bars.tail[3])}, ${f4(def.bars.tail[3] - 0.006)}, abs(vCar.y - ${f4(def.bars.tail[1])})));` : ''}`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor, .2, 1.);')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           { float front = step(${def.front.toFixed(2)}, vCar.z) * step(.1, vCarN.z), back = step(vCar.z, ${def.rear.toFixed(2)}) * step(vCarN.z, -.1);
             float head = max(lampAt(vCar, ${vec(def.head[0])}), lampAt(vCar, ${vec(def.head[1])})), tail = max(lampAt(vCar, ${vec(def.tail[0])}), lampAt(vCar, ${vec(def.tail[1])}));
+            ${def.bars ? `{ vec3 h = vec3(${def.bars.head.map(f4).join(',')}), t = vec3(${def.bars.tail.slice(0, 3).map(f4).join(',')}); head = max(head, .5 * step(abs(vCar.x), h.x) * smoothstep(h.z, h.z * .6, abs(vCar.y - h.y))); tail = max(tail, step(abs(vCar.x), t.x) * smoothstep(t.z, t.z * .6, abs(vCar.y - t.y))); }` : ''}
             totalEmissiveRadiance += vec3(1., .95, .84) * head * front * uHead * 5. + vec3(1., .035, .015) * tail * back * (.9 + uBrake * 6.); }`);
     });
     const lod = new THREE.LOD(), mk = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, coat); m.castShadow = m.receiveShadow = true; m.onBeforeRender = () => { u.uBrake.value = Math.max(0, ext.brake.emissiveIntensity - 0.9) / 6; }; return m; }; lod.addLevel(mk(body.geo), 0); lod.addLevel(mk(far.geo), 24);

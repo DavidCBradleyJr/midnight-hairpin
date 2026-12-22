@@ -30,3 +30,10 @@ describe('traffic', () => {
     expect(seen).toBeGreaterThan(2000); expect(off / seen).toBeLessThan(0.01); expect(stacked / seen).toBeLessThan(0.01);
   });
 });
+describe('gas stations and mini markets', () => {
+  it('every rival waits at one of their own', () => { for (const r of rivals) expect(C.stations.filter(q => q.rival === r.id).length, r.id).toBe(1); });
+  it('open onto a street, with room to park and drive in', () => { for (const q of C.stations) { const kerb = q.at(-5, 26), bay = q.at(12.5, 53); expect(C.streetGap(kerb.x, kerb.z), q.id).toBeLessThan(0); expect(C.streetGap(bay.x, bay.z), q.id).toBeGreaterThan(0); expect(C.places.some(p => p.id === q.id && Math.hypot(p.x - bay.x, p.z - bay.z) < 80), q.id).toBe(true); } });
+});
+describe('after the finish', () => {
+  for (const r of rivals.filter(q => q.course.on === 'city')) it(`${r.id} stays on the street and comes to a stop`, () => { const q = buildRace(r.course), u = new Unit(r, 0); u.enter(q); setOn(u.car, q, q.finish - 60, 0, 40); let worst = -99; for (let i = 0; i < 480 * 15; i++) { u.driver.update(1 / 480); u.car.step(1 / 480); worst = Math.max(worst, C.streetGap(u.car.x, u.car.z)); } expect(worst).toBeLessThan(0.5); expect(u.car.u).toBeLessThan(1); });
+});

@@ -96,7 +96,7 @@ export function cell(i: number, j: number): Cell {
 export interface Way { id: string; road: Road; kind: 'express' | 'ramp' | 'hill' | 'pass'; name: string; ja: string; oneWay: boolean; /** Per metre, 1 where that side has no barrier: [left, right] */ open: [Uint8Array, Uint8Array]; from?: Link; to?: Link; ground: Float32Array }
 /** Where a ramp meets something: another way (at s, travelling dir) or a street. */
 export interface Link { way?: Way; s: number; dir: 1 | -1; axis?: 0 | 1; line?: number; t?: number }
-export interface Place { id: string; name: string; ja: string; kind: 'district' | 'garage' | 'parking' | 'pass' | 'shrine' | 'dock'; x: number; z: number; h: number; way?: string; s?: number }
+export interface Place { id: string; name: string; ja: string; kind: 'garage' | 'parking' | 'pass' | 'dock' | 'gas' | 'mart'; x: number; z: number; h: number; way?: string; s?: number }
 
 const D2 = Math.PI / 180;
 export const ways: Way[] = []; export const wayById = new Map<string, Way>();
@@ -148,7 +148,7 @@ function sweepTo(a: { x: number; z: number; h: number }, b: { x: number; z: numb
   for (let i = 1; i < n; i++) { const h1 = Math.atan2(o[i].x - o[i - 1].x, o[i].z - o[i - 1].z), h2 = Math.atan2(o[i + 1].x - o[i].x, o[i + 1].z - o[i].z); let d = h2 - h1; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) / Math.hypot(o[i + 1].x - o[i].x, o[i + 1].z - o[i].z) > 1 / rMin) return null; }
   return o;
 }
-const RAMP = 3.7;
+const RAMP = 3.3;
 /** Way state for a car leaving the outside lane of a deck at s, travelling dir. */
 const lip = (w: Way, s: number, dir: 1 | -1) => { const p = w.road.at(s, pt), d = dir * (p.halfWidth - RAMP + 0.4); return { x: p.x + Math.cos(p.h) * d, z: p.z - Math.sin(p.h) * d, h: p.h + (dir < 0 ? Math.PI : 0), y: p.y }; };
 let rampNo = 0;
@@ -156,19 +156,27 @@ function addRamp(path: XZ[], y: (f: number, p: XZ) => number, name: string, ja: 
   const L = path.reduce((s, p, i) => i ? s + Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z) : 0, 0); let s = 0; const pts = path.map((p, i) => { if (i) s += Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z); return { x: p.x, z: p.z, y: y(s / L, p) }; });
   const w = make('ramp' + rampNo++, 'ramp', name, ja, new Road({ id: 'ramp', name, nameJa: ja, points: pts, halfWidth: RAMP, elevated: true, smoothY: 14 }), true); w.from = from; w.to = to; return w;
 }
+const TAIL = 56;
+/** Would this path come down across a main street, other than over the kerb it lands on? */
+function blocks(path: XZ[], top: number, axis: 0 | 1, L: number, side: number): boolean {
+  const n = path.length - 1; for (let i = Math.floor(n * 0.4); i <= n; i++) { const p = path[i], f = i / n, over = (top - rawLand(p.x, p.z)) * (1 - smoothstep(0.16, 0.97, f)); if (over > 6.2) continue; const g = toGrid(p.x, p.z);
+    for (const ax of [0, 1] as const) { const across = ax ? g.v : g.u, along = ax ? g.u : g.v, l = Math.round(across / PITCH / SUPER) * SUPER, hw = streetWidth(ax, l, below(along, ax ? 0 : 1)); if (hw < 5) continue; const d = across - line(l, ax); if (Math.abs(d) - hw > RAMP + 0.9) continue; if (ax !== axis || l !== L || d * side < hw - 0.2) return true; } } return false;
+}
 /** Ramp between a deck and the nearest main street it can reach without a tight bend. */
 function streetRamp(w: Way, s: number, dir: 1 | -1, off: boolean): boolean {
   const a = lip(w, s, dir); if (!off) a.h += Math.PI; // an on-ramp is laid backwards from the deck, then reversed
-  let best: { path: XZ[]; score: number; link: Link } | null = null; const g = toGrid(a.x + Math.sin(a.h) * 220, a.z + Math.cos(a.h) * 220);
-  for (const axis of [0, 1] as const) { const c = Math.round((axis ? g.v : g.u) / PITCH / SUPER) * SUPER; for (const L of [c - 4, c, c + 4]) for (const way of [1, -1] as const) for (let t0 = -200; t0 <= 200; t0 += 20) {
-    const t = (axis ? g.u : g.v) + t0, near = Math.abs(((t / (PITCH * SUPER)) % 1 + 1.5) % 1 - 0.5) * PITCH * SUPER; if (near < 46) continue; const along = below(t, axis ? 0 : 1), hw = streetWidth(axis, L, along); if (hw < 5 || streetWidth(axis, L, along + way) < 5) continue;
+  let best: { path: XZ[]; score: number; link: Link; landed: number } | null = null; const g = toGrid(a.x + Math.sin(a.h) * 220, a.z + Math.cos(a.h) * 220);
+  for (const axis of [0, 1] as const) { const c = Math.round((axis ? g.v : g.u) / PITCH / SUPER) * SUPER; for (const L of [c - 4, c, c + 4]) for (const way of [1, -1] as const) for (let t0 = -340; t0 <= 340; t0 += 20) {
+    const t = (axis ? g.u : g.v) + t0, near = Math.abs(((t / (PITCH * SUPER)) % 1 + 1.5) % 1 - 0.5) * PITCH * SUPER; if (near < 46) continue; const t2 = t + way * TAIL, near2 = Math.abs(((t2 / (PITCH * SUPER)) % 1 + 1.5) % 1 - 0.5) * PITCH * SUPER; if (near2 < 24 || Math.floor(t / (PITCH * SUPER)) !== Math.floor(t2 / (PITCH * SUPER))) continue; const along = below(t, axis ? 0 : 1), hw = streetWidth(axis, L, along); if (hw < 5 || streetWidth(axis, L, along + way) < 5) continue;
     const u = axis ? t : line(L, 0), v = axis ? line(L, 1) : t, q = axes(u, v), p = toWorld(u, v), travel = off ? way : -way, dx = (axis ? q.ux : q.vx) * travel, dz = (axis ? q.uz : q.vz) * travel; // direction cars drive on the street
-    const lane = hw - 2.3; p.x += dz * lane; p.z -= dx * lane; const h = Math.atan2(dx, dz) + (off ? 0 : Math.PI), D = Math.hypot(p.x - a.x, p.z - a.z); if (D < 200 || D > 380) continue;
+    const lane = hw + 0.3; p.x += dz * lane; p.z -= dx * lane; const h = Math.atan2(dx, dz) + (off ? 0 : Math.PI), D = Math.hypot(p.x - a.x, p.z - a.z); if (D < 200 || D > 470) continue;
     let turn = h - a.h; turn = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))); if (turn > 1.75) continue; const side = ((p.x - a.x) * Math.cos(a.h) - (p.z - a.z) * Math.sin(a.h)) * (off ? 1 : -1); if (side < 18) continue;
-    const path = sweepTo(a, { x: p.x, z: p.z, h }, 48); if (!path) continue; const score = turn * 60 + Math.abs(D - 260) * 0.3 + hash(L, Math.round(t), 3) * 6; if (!best || score < best.score) best = { path, score, link: { s: 0, dir: travel as 1 | -1, axis, line: L, t } };
+    const path = sweepTo(a, { x: p.x, z: p.z, h }, 48); if (!path) continue; if (blocks(path, a.y, axis, L, Math.sign(dz * (axis ? 0 : 1) - dx * (axis ? 1 : 0)))) continue;
+    // the last stretch lies flat on the outside lane and slides in from the kerb
+    const landed = path.length; for (let k = 1; k <= 7; k++) { const f = k / 7, tt = t + way * TAIL * f, U = axis ? tt : line(L, 0), V = axis ? line(L, 1) : tt, qq = axes(U, V), P = toWorld(U, V), l = lane - 3.6 * smoothstep(0, 1, f), X = (axis ? qq.ux : qq.vx) * travel, Z = (axis ? qq.uz : qq.vz) * travel; path.push({ x: P.x + Z * l, z: P.z - X * l }); } const score = turn * 60 + Math.abs(D - 260) * 0.3 + hash(L, Math.round(t), 3) * 6; if (!best || score < best.score) best = { path, score, landed, link: { s: 0, dir: travel as 1 | -1, axis, line: L, t } };
   } }
   if (!best) return false; let clear = true; const P = best.path; P.forEach((p, i) => { if (i / P.length > 0.3) waysNear(p.x, p.z, (o, k) => { const r = o.road; if (Math.hypot(r.x[k] - p.x, r.z[k] - p.z) < r.halfWidth[k] + RAMP + 5) clear = false; }); }); if (!clear) return false;
-  const top = a.y, end = P[P.length - 1], yEnd = rawLand(end.x, end.z); const drop = (f: number, p: XZ) => f < 0.2 ? w.road.locate(p.x, p.z, s, pq).y : f > 0.9 ? rawLand(p.x, p.z) + 0.03 : top + (yEnd - top) * smoothstep(0.16, 0.94, f);
+  const top = a.y, end = P[P.length - 1], yEnd = rawLand(end.x, end.z); const len = (n: number) => P.slice(1, n).reduce((q, p, i) => q + Math.hypot(p.x - P[i].x, p.z - P[i].z), 0), fl = len(best.landed) / len(P.length); const drop = (f0: number, p: XZ) => { const f = f0 / fl; return f < 0.2 ? w.road.locate(p.x, p.z, s, pq).y : f > 0.95 ? rawLand(p.x, p.z) + 0.03 : top + (yEnd - top) * smoothstep(0.16, 0.97, f); };
   const deck: Link = { way: w, s, dir }, n = `${w.name} ${off ? 'exit' : 'entrance'}`, ja = off ? '出口' : '入口'; if (off) addRamp(P, drop, n, ja, deck, best.link); else { P.reverse(); addRamp(P, (f, p) => drop(1 - f, p), n, ja, best.link, deck); } return true;
 }
 function build() {
@@ -189,7 +197,7 @@ function build() {
   const near = (r: Road, x: number, z: number) => { let b = 0, m = 1e18; for (let i = 0; i < r.n; i += 5) { const d = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2; if (d < m) { m = d; b = i; } } return b / r.length; };
   const at = (x: number, z: number, X: number, Z: number): [number, number] => [near(C1.road, x, z), near(C2.road, X, Z)];
   const R = [radial('r1', 'West Line', '西部線', ...at(2000, 200, 6300, 700), [[3300, 700], [4700, 380]]), radial('r2', 'North Line', '北部線', ...at(250, 1980, 200, 6270), [[700, 3300], [250, 4700]]), radial('r3', 'East Line', '東部線', ...at(-1990, 250, -6430, 900), [[-3300, 900], [-4700, 420]]), radial('r4', 'South Line', '南部線', ...at(-150, -1800, 700, -6540), [[-500, -3100], [550, -4500]])];
-  for (const [w, gap] of [[C1, 1900], [C2, 3100], ...R.map(r => [r, 2300] as const)] as const) for (let s = gap * 0.35; s < w.road.length - 420; s += gap) for (const dir of [1, -1] as const) for (const off of [true, false]) for (const shift of [0, 90, -90, 190, -190, 300, -300, 420]) { const q = s + dir * (off ? 180 : -180) + shift; if (!w.road.closed && (q < 420 || q > w.road.length - 420)) continue; if (!busy(w, q, dir) && streetRamp(w, ((q % w.road.length) + w.road.length) % w.road.length, dir, off)) break; }
+  for (const [w, gap] of [[C1, 1900], [C2, 3100], ...R.map(r => [r, 2300] as const)] as const) for (let s = gap * 0.35; s < w.road.length - 420; s += gap) for (const dir of [1, -1] as const) for (const off of [true, false]) for (const shift of [0, 90, -90, 190, -190, 300, -300, 420, -420, 560, 700]) { const q = s + dir * (off ? 180 : -180) + shift; if (!w.road.closed && (q < 420 || q > w.road.length - 420)) continue; if (!busy(w, q, dir) && streetRamp(w, ((q % w.road.length) + w.road.length) % w.road.length, dir, off)) break; }
   finish();
 }
 /** Keeps ramps on one carriageway well apart. */
@@ -205,7 +213,21 @@ function finish() {
 export const places: Place[] = [];
 const put = (id: string, name: string, ja: string, kind: Place['kind'], i: number, j: number) => { PLAZA.set(i + ',' + j, id); const u = (line(i, 0) + line(i + 1, 0)) / 2, v = (line(j, 1) + line(j + 1, 1)) / 2, p = toWorld(u, v), a = axes(u, v); places.push({ id, name, ja, kind, x: p.x, z: p.z, h: Math.atan2(a.vx, a.vz) }); };
 put('garage', 'Tsubame Garage', '燕ガレージ', 'garage', 4, -3); put('neon-lot', 'Akatsuki Car Park', '暁町駐車場', 'parking', 33, 25); put('dock-lot', 'Shiomi Pier', '汐見埠頭', 'dock', -49, -30); put('north-lot', 'Kitano Market', '北野市場', 'parking', 12, 70); put('west-lot', 'Hinokuchi Rest Stop', '樋口休憩所', 'parking', 41, -35); put('east-lot', 'Kazahaya Yard', '風早車庫', 'parking', -29, 37);
+
+/** A lit forecourt on a street corner, where people with fast cars stop. Distances are metres in from the kerb and along it. */
+export interface Station { id: string; rival: string; kind: 'gas' | 'mart'; name: string; ja: string; i: number; j: number; at(d: number, along: number): { x: number; y: number; z: number; h: number } }
+export const stations: Station[] = [];
+/** Solid things standing on forecourts. */
+export interface Solid { x: number; z: number; y: number; h: number; len: number; half: number; vx: number; vz: number; bumped: number; pushX: number; pushZ: number }
+export const solids = new Map<string, Solid[]>();
+for (const [rival, kind, area, areaJa, i, j] of [['mochi', 'mart', 'Centre', '月守', 4, 0], ['centre', 'gas', 'Tsukimori West', '月守西', -8, 4], ['akatsuki', 'gas', 'Akatsuki', '暁町', 28, 20], ['hinokuchi', 'mart', 'Hinokuchi', '樋口', 40, -32], ['shiomi', 'gas', 'Shiomi', '汐見', -32, -24], ['paperboy', 'mart', 'Skyline', '月見', 72, -36], ['tanuki', 'gas', 'Inner Loop', '環状', 16, 12], ['kazahaya', 'mart', 'Kazahaya', '風早', -28, 36], ['minamihara', 'gas', 'Minamihara', '南原', 60, 0], ['kitano', 'mart', 'Kitano', '北野', 12, 72]] as const) {
+  put('stop-' + rival, kind === 'gas' ? `Hotaru Oil ${area}` : `Tsuki Mart ${area}`, kind === 'gas' ? `ホタル石油 ${areaJa}` : `ツキマート ${areaJa}`, kind, i, j); const pl = places[places.length - 1];
+  // the lot fills the block on the left of street line i, going up the grid
+  const at = (d: number, along: number) => { const c = cell(i, j), u = c.in[0] + d, v = c.in[2] + along, p = toWorld(u, v), a = axes(u, v); return { x: p.x, z: p.z, y: rawLand(p.x, p.z), h: Math.atan2(-a.ux, -a.uz) }; };
+  stations.push({ id: pl.id, rival, kind, name: pl.name, ja: pl.ja, i, j, at });
+}
 build();
+for (const s of stations) { const list: Solid[] = [], add = (d: number, along: number, len: number, half: number, turn = 0) => { const p = s.at(d, along); list.push({ x: p.x, z: p.z, y: p.y, h: p.h + turn, len, half, vx: 0, vz: 0, bumped: 0, pushX: 0, pushZ: 0 }); }; if (s.kind === 'gas') { add(37, 30, 4.1, 9.1); add(15.7, 30, 0.65, 6.5); add(22.3, 30, 0.65, 6.5); } else add(35, 30, 6.6, 14.1); add(2.6, 5, 0.6, 1.5, Math.PI / 2); add(21, 54, 0.2, 0.2); add(21, 68, 0.2, 0.2); solids.set(s.i + ',' + s.j, list); }
 { const s = passRoad.at(130, newPoint()), l = wayById.get('skyline')!, m = l.road.at(l.road.length * 0.32, newPoint()); places.push({ id: 'summit', name: 'Kurosugi Summit', ja: '黒杉峠', kind: 'pass', x: s.x, z: s.z, h: s.h, way: 'kurosugi', s: 130 }, { id: 'lookout', name: 'Tsukimi Lookout', ja: '月見展望台', kind: 'pass', x: m.x, z: m.z, h: m.h, way: 'skyline', s: l.road.length * 0.32 }); }
 
 // ------------------------------------------------------------------ finished ground
@@ -258,3 +280,9 @@ export function eachLamp(c: Cell, f: (u: number, v: number, hw: number, toStreet
 }
 /** Signal colour for cars driving along an axis: 0 go, 1 amber, 2 stop. */
 export function signal(i: number, j: number, axis: 0 | 1, time: number): 0 | 1 | 2 { const t = (((time + (i + j) * 2.75 + (axis ? 0 : SIGNAL / 2)) % SIGNAL) + SIGNAL) % SIGNAL; return t < 17.5 ? 0 : t < 20 ? 1 : 2; }
+
+/** Where a ramp comes down beside a main street, how much of that side is still free: metres from the centre line. */
+const taken = new Map<string, { a: number; b: number; free: number }[]>();
+for (const w of ways) if (w.kind === 'ramp') for (let i = 2; i < w.road.n; i += 4) { const x = w.road.x[i], z = w.road.z[i], up = w.road.y[i] - rawLand(x, z); if (up < 0.05 || up > 4.6) continue; const g = toGrid(x, z); for (const ax of [0, 1] as const) { const across = ax ? g.v : g.u, along = ax ? g.u : g.v, l = Math.round(across / PITCH / SUPER) * SUPER, hw = streetWidth(ax, l, below(along, ax ? 0 : 1)), d = across - line(l, ax); if (hw < 5 || Math.abs(d) > hw + RAMP + 1) continue; const key = ax + ',' + l + ',' + (d > 0 === !ax ? 1 : -1); let q = taken.get(key); if (!q) taken.set(key, q = []); q.push({ a: along - 5, b: along + 5, free: Math.abs(d) - RAMP - 0.95 }); } }
+/** Free width on one side of a main street between two points along it. */
+export function freeWidth(axis: 0 | 1, l: number, dir: 1 | -1, t0: number, t1: number): number { const q = taken.get(axis + ',' + l + ',' + dir); let m = 99; if (q) for (const e of q) if (e.b > Math.min(t0, t1) && e.a < Math.max(t0, t1) && e.free < m) m = e.free; return m; }

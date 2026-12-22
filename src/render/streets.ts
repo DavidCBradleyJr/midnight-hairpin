@@ -55,7 +55,7 @@ export function streetMaterial() {
     gBase = mix(off, gBase, road);
     // light from the street lamps, computed instead of drawn
     for (int k = 0; k < 4; k++) { float w = k == 0 ? vW.x : k == 1 ? vW.y : k == 2 ? vW.z : vW.w; if (w < .01) continue; float c = k == 0 ? vA.x : k == 1 ? vA.y : k == 2 ? vA.z : vA.w; if (c > w + 26.) continue; bool u = k < 2; float t = u ? vC.w : vC.z, a = u ? vA.z : vA.x, b = u ? vA.w : vA.y, wa = u ? vW.z : vW.x, wb = u ? vW.w : vW.y, H = w > 5. ? 8.6 : 5.2, P = w > 5. ? 3.3 : 2.2; float t0 = floor(t / 32.) * 32. + 16.;
-      for (int j = -1; j < 2; j++) { float tl = t0 + float(j) * 32., da = a + tl - t, db = b - tl + t; if ((da > 0. && da < wa + .5) || (db > 0. && db < wb + .5)) continue; float arm = w > 5. ? w - 1.6 : w + .1; float s = (w > 5. || k == 0 || k == 2) ? lampE(c - arm, tl - t, H) : 0.; if (w > 5. || k == 1 || k == 3) s += lampE(c + arm, tl - t, H); gPool += lampCol(vWarm) * s * P; } }
+      for (int j = -1; j < 2; j++) { float tl = t0 + float(j) * 32., da = a + tl - t, db = b - tl + t; if ((da > 0. && da < wa + .5) || (db > 0. && db < wb + .5)) continue; float arm = w > 5. ? w - 1.6 : w + .1; float s = (w > 5. || k == 0 || k == 2) ? lampE(c - arm, tl - t, H) : 0.; if (w > 5. || k == 1 || k == 3) s += lampE(c + arm, tl - t, H); gPool += lampCol(vWarm) * s * P * smoothstep(w + 26., w + 10., c); } }
     if (type > .5 && type < 1.5) gPool *= .6; gPool += vC.y * mix(vec3(.16, .05, .12), vec3(.04, .1, .17), vn(vPave * .045)) * (.35 + .65 * smoothstep(14., 0., -rd + 2.)); gPool += lampCol(vWarm) * .03;`);
 }
 /** Expressway decks, ramps and mountain roads. aR = lateral d, distance s, half width, kind (0 deck, 1 ramp, 2 hill). */

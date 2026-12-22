@@ -9,7 +9,7 @@ export interface Rival {
   id: string; name: string; nameJa: string; car: VehicleSpec; body: BodyId; plate: string; paints: number[]; /** Neon under the sills. */ neon?: number; style: DriverStyle; mu: number; weakness: string;
   place: string; course: Course; purse: number; repeat: number; rep: number; /** Rivals who must be beaten first. */ after: string[]; lines: Record<Line, string[]>;
 }
-const NEON: Record<string, number> = { akatsuki: 0x9a3cff, centre: 0x18b4ff, hinokuchi: 0xff4a12, shiomi: 0x18ffc0 };
+const NEON: Record<string, number> = { akatsuki: 0x9a3cff, centre: 0x18b4ff, hinokuchi: 0xff4a12, shiomi: 0x18ffc0, kazahaya: 0xff30c0, minamihara: 0xfff04a, kitano: 0xff1a1a };
 const street = (id: string, name: string, body: BodyId, car: VehicleSpec, paint: number, plate: string, place: string, from: [number, number], to: [number, number], pace: number, purse: number, ready: string): Rival => ({
   id, name, nameJa: '', car, body, plate, paints: [paint], neon: NEON[id], style: { corner: 0.5 + pace * 0.1, brake: 4.6 + pace, cut: 0.55, lift: 0.3, wander: 0.2, late: 0 }, mu: 0.95, weakness: 'Early on the brakes. Carry your speed into the turns.', place, course: { on: 'city', from, to }, purse, repeat: Math.round(purse / 2000) * 1000, rep: 30, after: [],
   lines: { intro: ['Nice car. Flash your high beams if you want to run.'], ready: [ready], ahead: ['Okay, you know these streets.'], behind: ['Keep up!'], lose: ['Fair enough. Here’s your money.'], win: ['Come back when you’ve practised.'], again: ['Again? Fine by me.'] },
@@ -29,6 +29,9 @@ export const rivals: Rival[] = [
   street('centre', 'Centre runner', 'hayate', streetCoupe, 0xc4161c, '90-11', 'Tsukimori Centre', [-8, 4], [4, -12], 0.0, 20000, 'Lights to lights. Try not to hit a taxi.'),
   street('hinokuchi', 'Hinokuchi runner', 'hatch', paperHatch, 0xf0a01c, '35-36', 'Hinokuchi', [40, -32], [24, -16], 0.35, 30000, 'I know every corner between here and the park.'),
   street('shiomi', 'Dockside runner', 'mid', twinMid, 0x2a2d33, '56-07', 'Shiomi', [-32, -24], [-48, -36], 0.45, 35000, 'Wide roads, no police, no excuses.'),
+  street('kazahaya', 'Kazahaya runner', 'mid', twinMid, 0x7a2bbf, '19-84', 'Kazahaya', [-28, 36], [-12, 44], 0.15, 25000, 'Down to the lights by the river, then flat out.'),
+  street('minamihara', 'Minamihara runner', 'hatch', paperHatch, 0x18a0a8, '40-52', 'Minamihara', [60, 0], [48, 16], 0.3, 30000, 'My cousin built this engine. Be nice to it.'),
+  street('kitano', 'Kitano runner', 'hayate', streetCoupe, 0x111318, '66-06', 'Kitano', [12, 72], [28, 80], 0.4, 35000, 'It’s quiet up here. We can go properly fast.'),
   { id: 'paperboy', name: 'Ren “Paperboy” Aoki', nameJa: '青木 蓮', car: paperHatch, body: 'hatch', plate: '86-04', paints: [0xf2f0ea],
     style: { corner: 0.63, brake: 5.8, cut: 0.9, lift: 0.34, wander: 0.05, late: 0 }, mu: 0.98, weakness: 'No turbo. Anything uphill is yours.', place: 'Tsukimi Skyline', course: { on: 'way', way: 'skyline', from: 260, to: 4700 }, purse: 90000, repeat: 45000, rep: 140, after: ['mochi'],
     lines: {

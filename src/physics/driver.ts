@@ -62,12 +62,14 @@ export class Driver {
   /** Sideways shift asked for by traffic ahead. */
   dodge = 0; private dodgeNow = 0; private read = false;
   limit = Infinity;
+  /** Where to have stopped, in metres along the line. */
+  end = Infinity;
   recover?: (p: RoadPoint, d: number) => void;
   constructor(readonly car: Vehicle, readonly line: Line, readonly style: DriverStyle, readonly seed = 1) {}
   update(dt: number) {
     const { car, line, style } = this, c: Controls = car.controls, road = this.on; const own = car.track === (line.road as unknown);
     if (own) Object.assign(road, car.road); else line.road.locate(car.x, car.z, this.read && Math.hypot(road.x - car.x, road.z - car.z) < 40 ? road.s : -1, road); this.read = true;
-    if (this.hold) { c.throttle = 0; c.brake = 1; c.steer = 0; return; }
+    if (this.hold || road.s > this.end - 1.5) { c.throttle = 0; c.brake = 1; c.steer = 0; return; }
     const s = road.s, n = line.road.n, loop = line.road.closed, at = (a: Float64Array, q: number) => a[loop ? ((Math.round(q) % (n - 1)) + n - 1) % (n - 1) : Math.max(0, Math.min(n - 1, Math.round(q)))];
     const look = 3.2 + car.u * 0.36 + Math.max(0, car.u - 30) * 0.35;
     const wander = Math.sin(s * 0.031 * this.seed + this.seed) * style.wander;
@@ -81,7 +83,7 @@ export class Driver {
     const want = Math.max(-1, Math.min(1, -delta / car.spec.steering.maxAngle));
     this.steer += (want - this.steer) * Math.min(1, dt * 14);
     c.steer = this.steer;
-    const target = Math.min(at(line.v, s + 2 + car.u * 0.08), this.limit), err = target - car.u;
+    const target = Math.min(at(line.v, s + 2 + car.u * 0.08), this.limit, Math.sqrt(14 * Math.max(0, this.end - s))), err = target - car.u;
     c.brake = err < -0.4 ? Math.min(1, -err * 0.3) : 0;
     const spin = Math.max(0, 1 - Math.abs(car.steerAngle) * 0.9);
     c.throttle = err > 0 ? Math.min(1, 0.18 + err * style.lift) * (0.55 + 0.45 * spin) : 0;

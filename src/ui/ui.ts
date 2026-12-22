@@ -11,6 +11,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const LABEL: Record<string, string> = { left: 'Steer left', right: 'Steer right', throttle: 'Gas', brake: 'Brake', clutch: 'Clutch', handbrake: 'Handbrake', shiftUp: 'Shift up', shiftDown: 'Shift down', highBeam: 'High beams / challenge', camera: 'Change view', lookLeft: 'Look left', lookRight: 'Look right', pause: 'Pause', radioNext: 'Next station', radioPrev: 'Previous station', reset: 'Back on the road', transmission: 'Auto / manual', wipers: 'Wipers', confirm: 'Confirm', ffbOff: 'Force feedback off', horn: 'Horn', map: 'Map' };
 export const keyName = (c: string) => ({ ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: 'Space', ShiftLeft: 'L Shift', ControlLeft: 'L Ctrl', BracketLeft: '[', BracketRight: ']', Escape: 'Esc' } as Record<string, string>)[c] ?? c.replace(/^(Key|Digit)/, '');
 
+const TIPS = ['Racers stop at Hotaru Oil and Tsuki Mart. Look for the neon under their cars.', 'Flash your high beams at a parked racer to start a race.', 'A race with no contact pays extra.', 'Press M for the map. You can travel to any racer you have unlocked.', 'Tires are the cheapest way to go faster.', 'Lost on a course? R puts you back on the road.', 'The wet patches hold less grip than the dry lane beside them.'];
 export class Ui {
   private root = document.getElementById('ui')!; private h!: { hud: HTMLElement; clock: HTMLElement; d: HTMLElement; n: HTMLElement; prompt: HTMLElement; sub: HTMLElement; count: HTMLElement; split: HTMLElement; full: HTMLElement; toast: HTMLElement; panel: HTMLElement; touch: HTMLElement; title: HTMLElement; way: HTMLElement; garage: HTMLElement };
   private mini = new MiniMap(); private big: BigMap | null = null; private wayNow = '';
@@ -19,7 +20,13 @@ export class Ui {
     this.root.innerHTML = `<div class="hud" hidden><div class="clock"><b></b><div class="d"></div><div class="n"></div></div><div class="prompt" hidden></div><div class="prompt garage" hidden></div><div class="nav"><div class="way" hidden></div></div><div class="split" hidden></div><div class="count" hidden></div><div class="full" hidden></div><div class="sub" aria-live="polite"></div></div><div class="touch" hidden></div><div class="title"></div><div class="toast" hidden role="status"></div><div class="slot"></div>${this.touchDevice ? '<div class="rotate">Turn your phone sideways to drive.</div>' : ''}`;
     const q = (s: string) => this.root.querySelector(s) as HTMLElement; this.h = { hud: q('.hud'), clock: q('.clock b'), d: q('.clock .d'), n: q('.clock .n'), prompt: q('.prompt'), sub: q('.sub'), count: q('.count'), split: q('.split'), full: q('.full'), toast: q('.toast'), panel: q('.slot'), touch: q('.touch'), title: q('.title'), way: q('.way'), garage: q('.garage') }; q('.nav').append(this.mini.el); addEventListener('resize', () => this.big?.paint());
   }
-  loading(l: string) { this.h.title.innerHTML = `<h1>Midnight<br>Hairpin</h1><p>${esc(l)}…</p><button class="go" disabled>Loading</button>`; }
+  private cover = document.getElementById('load')!;
+  /** First load: what is being built, and how far along it is. */
+  loading(l: string, f: number) { this.cover.querySelector('.step')!.textContent = `${l}…`; this.loaded(f); }
+  loaded(f: number) { (this.cover.querySelector('.bar i') as HTMLElement).style.transform = `scaleX(${Math.max(0.02, Math.min(1, f))})`; }
+  /** Loading screen between places. Null takes it away. */
+  load(title: string | null, ja = '') { const c = this.cover; if (title === null) { c.classList.remove('on'); return; } this.loaded(0); c.querySelector('h1')!.textContent = title; c.querySelector('.ja')!.textContent = ja; c.querySelector('.step')!.textContent = TIPS[this.tip++ % TIPS.length]; c.classList.add('on'); }
+  private tip = Math.floor(Math.random() * 7);
   title() {
     this.h.hud.hidden = true; this.h.touch.hidden = true; const t = this.g.goal; const s = this.g.save;
     this.h.title.innerHTML = `<h1>Midnight<br>Hairpin</h1><p>${t ? `Someone set ${fmt(t)} against ${esc(this.g.goalRival.name)}. Beat it.` : 'Cruise a rain-soaked city at night. Flash your lights at anyone who looks fast.'}${s.yen ? ` You have ${yen(s.yen)}.` : ''}</p><button class="go">Drive</button><div class="keys">${this.touchDevice ? 'Plays on phones. Best on a computer, with sound.' : '<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or a controller. Sound on.'} <a href="./wheel/" style="color:inherit;pointer-events:auto">Set up a wheel</a></div>`;

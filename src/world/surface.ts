@@ -54,7 +54,7 @@ export class Surface implements Track {
     }
     if (this.tick % 2) return; void dt;
     // buildings: test the car's outline against the built-up part of the blocks
-    let worst = 0, nx = 0, nz = 0, px = 0, pz = 0; const c0 = C.toGrid(car.x, car.z, g), ax = C.axes(c0.u, c0.v), u0 = c0.u, v0 = c0.v, det = ax.ux * ax.lu * ax.vz * ax.lv - ax.uz * ax.lu * ax.vx * ax.lv;
+    let worst = 0, nx = 0, nz = 0, px = 0, pz = 0; const c0 = C.toGrid(car.x, car.z, g), lot = C.solids.get(C.below(c0.u, 0) + ',' + C.below(c0.v, 1)); if (lot) for (const m of lot) box(car, m, L, W); const ax = C.axes(c0.u, c0.v), u0 = c0.u, v0 = c0.v, det = ax.ux * ax.lu * ax.vz * ax.lv - ax.uz * ax.lu * ax.vx * ax.lv;
     for (const [a, b] of corner) { const ox = sy * L * a + cy * W * b, oz = cy * L * a - sy * W * b, u = u0 + (ox * ax.vz * ax.lv - oz * ax.vx * ax.lv) / det, v = v0 + (oz * ax.ux * ax.lu - ox * ax.uz * ax.lu) / det, c = C.cell(C.below(u, 0), C.below(v, 1)); if (c.zone === 'plaza') continue; if (c.zone === 'void') { const back = Math.hypot(car.x, car.z); if (0.5 > worst) { worst = 0.5; nx = -car.x / back; nz = -car.z / back; px = car.x + ox; pz = car.z + oz; } continue; }
       const q = [u - c.in[0], c.in[1] - u, v - c.in[2], c.in[3] - v]; if (q.some(t => t <= 0)) continue; let k = -1, m = 1e9; q.forEach((t, i) => { if (c.w[i] && t < m) { m = t; k = i; } }); if (k < 0 || m < worst) continue; worst = m; px = car.x + ox; pz = car.z + oz;
       // face normals: +-u faces run along v, +-v faces run along u

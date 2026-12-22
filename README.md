@@ -4,7 +4,7 @@ A first-person touge racing game that runs in the browser. A made-up city the si
 
 Play it: https://davidcbradleyjr.github.io/midnight-hairpin/
 
-This is stage 2, the open city: one car to upgrade and paint, seven races, traffic, a full map with directions and fast travel. More rivals and cars come next.
+This is stage 2, the open city: one car to upgrade and paint, ten races found at gas stations and mini markets, traffic, a full map with directions and fast travel. More rivals and cars come next.
 
 ## Run it
 
