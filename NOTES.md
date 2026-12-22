@@ -11,12 +11,15 @@ Tsukimori is fictional, about 24 by 24 km. Nothing is stored: `city.ts` answers 
 - Street races are two crossings and the shortest streets between them. Mountain and expressway races are a stretch of a way. Traffic stays on during races, thinner.
 - `stations` are the lots where rivals wait. The empty block, the solid pumps and shops, the parking bays and the map pin all come from that one list. `src/render/stations.ts` draws them.
 - Ramps land at the kerb and take the outside lane for a while. `freeWidth` tells traffic how much street is left beside them.
+- Traffic in the fast lane moves left for anyone coming up quickly. Cars that block each other in a junction squeeze past after seven seconds.
 - Rivals look down the course for traffic, choose a clear lane or brake (`Unit.mind`).
 
 ## Decisions
 - Changes of scene go through `Game.change`: loading screen up, wheel force zero, clock stopped, blocks built about 9 ms at a time, one frame drawn, screen away. The moving lines use CSS transforms so they keep going while a block is being built. With `?manual=1` it all happens at once, for tests.
 - Own physics at 480 Hz, no physics engine. Guard rail contact is solved in road coordinates (distance along, distance across), which is cheap and cannot tunnel. Revisit if the open world needs free-standing objects.
-- Rivals drive the same `Vehicle` as the player, with their own style numbers. No rubber-banding.
+- Rivals drive the same `Vehicle` as the player, with their own style numbers. No rubber-banding: `src/game/form.ts` settles how good they are before the race. They get a little sharper each time you beat them, fit an engine step for every three parts you own, and the Rivals setting (Relaxed, Normal, Fast) shifts them all.
+- The racing line is the shortest way through first, then bent as little as possible, which gives wide in, inside, wide out. Speeds come from that line (`Line` in `src/physics/driver.ts`).
+- Hands (`src/render/grips.ts`) hold one spot on the rim and turn with it. Past about 70 degrees one hand lets go and takes a new hold while the other keeps turning.
 - Races start side by side. The rival turns translucent when the cars overlap. First win on a course pays most, repeats pay less, a loss still pays a little.
 - Conventions: +z forward, +x left, positive curvature, yaw and lateral offset are left. Player steering input is positive right.
 - One rear-facing render feeds all three mirrors, every second frame.
@@ -61,7 +64,7 @@ Every Tripo prompt asked for an original, fictional design with no logos, badges
 - Frame rate on a real graphics card. All checks so far ran on a software renderer.
 - How any of the audio sounds.
 - Phone tilt steering, and frame rate on phones.
-- How hard each street race is for a person. Times come from simulated drivers.
+- How hard each race is for a person, now that rivals are quicker. Times come from simulated drivers.
 - Any real wheel, controller or phone.
 - Whether the title is already used by another game.
 - Traffic during long play sessions. Automated drives covered a few minutes each.

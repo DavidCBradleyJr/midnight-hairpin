@@ -1,3 +1,5 @@
+import { form } from '../src/game/form';
+import { rivals as everyone } from '../src/data/rivals';
 import { describe, expect, it } from 'vitest';
 import { Timer, Trace, fmt, delta } from '../src/game/race';
 import { payout, buy, tuned, PARTS } from '../src/game/economy';
@@ -27,4 +29,7 @@ describe('saves', () => {
   it('keeps progress from before the city existed', () => { const s = parseSave(JSON.stringify({ version: 1, yen: 60000, rep: 100, wins: { mochi: 1 }, losses: 0, best: { kurosugi: 101.2 }, settings: {} })); expect(s.yen).toBe(60000); expect(s.best.kurosugi).toBe(101.2); expect(s.found.garage).toBe(1); expect(s.parts).toEqual({}); });
   it('survives damage field by field', () => { expect(parseSave('{oops')).toEqual(fresh()); expect(parseSave('null')).toEqual(fresh()); const s = parseSave(JSON.stringify({ version: 1, yen: -5, rep: 'x', wins: { mochi: 2, bad: 'x' }, best: null, settings: { fov: 9999, abs: 'no', quality: 'ultra', volume: 0.3 } })); expect(s.yen).toBe(0); expect(s.rep).toBe(0); expect(s.wins).toEqual({ mochi: 2 }); expect(s.settings.fov).toBe(95); expect(s.settings.abs).toBe(true); expect(s.settings.quality).toBe('auto'); expect(s.settings.volume).toBe(0.3); });
   it('round-trips an export code and rejects a bad one', () => { const s = fresh(); s.yen = 75000; s.wins.mochi = 1; expect(importCode(exportCode(s))).toEqual(s); expect(importCode('MH1.abc')).toBeNull(); expect(importCode('hello')).toBeNull(); expect(importCode(exportCode({ ...s, version: 9 } as any))).toBeNull(); });
+});
+describe('how good a rival is tonight', () => {
+  it('goes up with wins, your parts and the setting, and never past what they can hold', () => { for (const r of everyone) { const a = form(r, 0, {}, 'relaxed'), b = form(r, 0, {}, 'normal'), c = form(r, 3, { engine: 3, tires: 2, brakes: 2, suspension: 2, weight: 2 }, 'fast'); expect(a.style.corner).toBeLessThan(b.style.corner); expect(b.style.corner).toBeLessThan(c.style.corner); expect(c.style.corner).toBeLessThanOrEqual(0.84); expect(c.car.turbo.maxBoost).toBeGreaterThanOrEqual(b.car.turbo.maxBoost); expect(r.style.corner).toBe(b.style.corner); } });
 });

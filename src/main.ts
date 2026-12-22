@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Road, newPoint, type RoadPoint } from './world/road';
 import { buildWorld, type World } from './world/build';
 import * as C from './world/city';
+import { form } from './game/form';
 import { Surface, type Mover } from './world/surface';
 import { Traffic, type Agent } from './world/traffic';
 import { CityView } from './render/cityview';
@@ -112,7 +113,7 @@ class Game {
     this.pins = pins(this);
   }
   private ride(r: Rival, i: number) { const k = r.id + i; let q = this.rides.get(k); if (!q) { q = new Ride(BASE, r, i); q.rig.visible = false; this.rides.set(k, q); this.scene.add(q.rig); } return q; }
-  private bring(r: Rival) { const n = r.paints.length > 1 ? 2 : 1; for (const q of this.rides.values()) q.rig.visible = false; this.foe = r; this.units = Array.from({ length: n }, (_, i) => new Unit(r, i)); this.units.forEach((u, i) => { u.car.wet = this.wetness; const q = this.ride(r, i); q.rig.visible = true; q.ext.setOpacity(1); }); this.sound.opponent(r.car.engine.cylinders, r.car.engine.cylinders === 3 ? 0.62 : r.body === 'hatch' ? 0.8 : 1); }
+  private bring(r: Rival) { const n = r.paints.length > 1 ? 2 : 1; for (const q of this.rides.values()) q.rig.visible = false; this.foe = r; this.units = Array.from({ length: n }, (_, i) => new Unit(form(r, this.save.wins[r.id] ?? 0, this.save.parts, this.save.settings.rivals), i)); this.units.forEach((u, i) => { u.car.wet = this.wetness; const q = this.ride(r, i); q.rig.visible = true; q.ext.setOpacity(1); }); this.sound.opponent(r.car.engine.cylinders, r.car.engine.cylinders === 3 ? 0.62 : r.body === 'hatch' ? 0.8 : 1); }
   private send() { this.gather(null); this.foe = null; this.units = []; for (const q of this.rides.values()) q.rig.visible = false; this.escort = false; }
   /** The nearest rival waits at the roadside with the hazards on. */
   private wait(r: Rival) { this.bring(r); this.escort = false; const m = this.meets.get(r.id)!; this.units.forEach((u, i) => { const p = m.stop.at(12.5, 53 + i * 5.2); u.surface.drop(p.x, p.z, p.y); u.car.placeAt(p.x, p.z, p.h + 0.35, 0); }); this.gather(m.stop); this.challenged = false; this.spoke.clear(); this.ui.prompt(''); }

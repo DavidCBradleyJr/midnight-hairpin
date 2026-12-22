@@ -1,3 +1,4 @@
+import { Grips } from './grips';
 import * as THREE from 'three';
 import { loadModel, part } from './carbody';
 import { chain } from './shared';
@@ -224,6 +225,7 @@ export class Cockpit {
       this.cuff.set(-0.019, -0.085, 0.16).applyEuler(new THREE.Euler(0.1, -0.42, 0, 'YXZ'));
     } catch (e) { console.info('Using the built-in gloves', e); }
   }
+  private grips = new Grips();
   private cuff = new THREE.Vector3(0.056, -0.026, 0.006);
   setPaint(c: number) { this.hoodPaint.color.set(c); }
 
@@ -236,12 +238,12 @@ export class Cockpit {
     // gear lever follows the gate
     const gear = car.gearbox.shifting ? car.gearbox.target : car.gearbox.gear, lane = gear <= 0 ? 1 : Math.floor((gear - 1) / 2) - 1, row = gear === 0 ? 0 : gear < 0 ? -1 : gear % 2 === 1 ? 1 : -1;
     this.lever.x = damp(this.lever.x, lane * -0.12, 22, dt); this.lever.z = damp(this.lever.z, row * 0.17, 22, dt); this.shifter.rotation.set(this.lever.z, 0, this.lever.x);
-    const slide = clamp(wa * 0.75, -0.8, 0.8), tilt = this.wheel.parent!; tilt.updateMatrixWorld();
+    const tilt = this.wheel.parent!; tilt.updateMatrixWorld(); this.grips.update(dt, wa);
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? 1 : -1; // local +x is the driver's right: hand 0 right, hand 1 left
-      const base = (s > 0 ? 0.3 : Math.PI - 0.3) - slide, hand = this.hands[i];
+      const base = this.grips.angle(i), hand = this.hands[i];
       const lx = Math.cos(base) * 0.176, ly = Math.sin(base) * 0.176;
-      hand.position.set(lx, ly, 0); hand.rotation.set(0, 0, s > 0 ? base : base - Math.PI);
+      const up = this.grips.lift(i); hand.position.set(lx * (1 + up * 0.16), ly * (1 + up * 0.16), up * 0.045); hand.rotation.set(0, 0, s > 0 ? base : base - Math.PI);
       if (i === 1 && this.reach > 0.01) { // left hand goes to the lever
         const k = tilt.worldToLocal(this.shifter.localToWorld(tmpA.set(0, 0.205, 0))); const q = this.reach * this.reach * (3 - 2 * this.reach);
         hand.position.lerp(k, q); hand.position.z += Math.sin(q * Math.PI) * 0.05; hand.rotation.z = THREE.MathUtils.lerp(hand.rotation.z, 0.9, q); hand.rotation.x = -0.9 * q;
