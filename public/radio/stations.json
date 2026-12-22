@@ -1,0 +1,11 @@
+{
+  "_help": "Add audio files to this folder and list them here. 'seconds' must be the track length: stations run on real time.",
+  "stations": [
+    { "id": "neon", "name": "NEON WAVE", "freq": "86.3", "genre": "Electropop", "tracks": [
+      { "file": "glass-umbrella.mp3", "title": "Glass Umbrella", "artist": "Placeholder FM", "seconds": 144.1, "placeholder": true },
+      { "file": "vending-machine-light.mp3", "title": "Vending Machine Light", "artist": "Placeholder FM", "seconds": 151.5, "placeholder": true } ] },
+    { "id": "express", "name": "TOGE EXPRESS", "freq": "90.7", "genre": "High-energy", "tracks": [
+      { "file": "heartbeat-downhill.mp3", "title": "Heartbeat Downhill", "artist": "Placeholder Express", "seconds": 133.4, "placeholder": true },
+      { "file": "redline-serenade.mp3", "title": "Redline Serenade", "artist": "Placeholder Express", "seconds": 130.1, "placeholder": true } ] }
+  ]
+}

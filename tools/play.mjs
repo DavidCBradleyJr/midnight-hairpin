@@ -1,0 +1,36 @@
+// Plays the slice start to finish in a real browser: title, drive, challenge, race, payout, race again. Then walks the /wheel page with a simulated wheel.
+import { chromium } from 'playwright-core'; import { createServer } from 'vite'; import { readFileSync } from 'node:fs';
+const server = await createServer({ server: { port: 5198, hmr: false }, logLevel: 'silent' }); await server.listen();
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-background-networking'] });
+const errors = []; const open = async (url, init) => { const p = await browser.newPage({ viewport: { width: 1280, height: 720 } }); p.on('pageerror', e => errors.push(e.message)); if (init) await p.addInitScript(init.fn, init.arg); await p.goto('http://localhost:5198' + url); return p; };
+const ok = (n, v) => { console.log(v ? 'ok  ' : 'FAIL', n); if (!v) process.exitCode = 1; };
+const game = async () => {
+  const p = await open('/?manual=1'); await p.waitForSelector('body[data-ready="1"]', { timeout: 60000 }); await p.click('.go');
+  const r = await p.evaluate(() => {
+    const g = window.__mh, out = { mode: g.mode }; const auto = g.auto; const human = () => { g.input.update = dt => { auto.update(dt); const c = g.car.controls; Object.assign(g.input, { steer: c.steer, throttle: c.throttle, brake: c.brake, handbrake: 0, clutch: 0 }); }; }; human();
+    let t = 0; while (document.querySelector('.prompt').hidden && t < 90) { g.advance(1 / 60); t += 1 / 60; } out.toPrompt = t; out.before = g.save.yen;
+    g.input.tap('highBeam'); return new Promise(res => setTimeout(() => { out.grid = g.mode; let u = 0; while (g.mode !== 'after' && u < 200) { g.advance(1 / 60); u += 1 / 60; } out.raceMode = g.mode; for (let i = 0; i < 200; i++) g.advance(1 / 60); out.result = g.result; out.yen = g.save.yen; out.contacts = g.contacts; g.draw(1 / 60); res(out); }, 50));
+  }); console.log(JSON.stringify(r)); await p.screenshot({ path: 'shots/p-results.jpg', type: 'jpeg', quality: 85 });
+  ok('one click starts a rolling car', r.mode === 'cruise'); ok('Mochi challenges within 30 s', r.toPrompt < 32); ok('race finishes and pays', r.raceMode === 'after' && r.yen === r.before + r.result.pay.total && r.yen > 0);
+  const q = await p.evaluate(() => { const g = window.__mh; document.querySelector('[data-a=retry]').click(); const again = g.mode, clean = !document.querySelector('.panel'); for (let i = 0; i < 260; i++) g.advance(1 / 60); g.input.tap('pause'); const paused = g.mode, t = g.timer.time; for (let i = 0; i < 60; i++) g.advance(1 / 60); const held = g.timer.time === t; g.input.tap('pause'); g.input.tap('transmission'); const manual = g.car.gearbox.mode; const from = g.car.gearbox.gear; g.input.tap('shiftUp'); for (let i = 0; i < 40; i++) g.advance(1 / 60); const saved = JSON.parse(localStorage.getItem('midnight-hairpin.save.v1')); return { again, clean, paused, held, manual, from, to: g.car.gearbox.gear, saved: saved.yen }; });
+  console.log(JSON.stringify(q)); ok('race again resets', q.again === 'grid' && q.clean); ok('pause freezes the clock', q.paused === 'paused' && q.held); ok('switch to manual mid-race and shift', q.manual === 'manual' && q.to === q.from + 1); ok('money is saved', q.saved === r.yen);
+  for (const id of ['settings', 'controls', 'wheel']) { await p.evaluate(i => { window.__mh.ui[i](); }, id); await p.screenshot({ path: `shots/p-${id}.jpg`, type: 'jpeg', quality: 80 }); }
+  await p.close();
+};
+const wheel = async () => {
+  const p = await open('/wheel/', { arg: JSON.parse(readFileSync('tests/fixtures/r3-descriptor.json', 'utf8')), fn: fx => {
+    const pads = window.__pads = [{ id: 'Test Wheel (Vendor: 346e Product: 0005)', index: 0, connected: true, mapping: '', axes: [0, 0, 0], buttons: Array.from({ length: 12 }, () => ({ value: 0, pressed: false })) }, { id: 'Test Pedals', index: 1, connected: true, mapping: '', axes: [1, 0], buttons: [] }]; navigator.getGamepads = () => pads;
+    window.__sent = []; const dev = { ...fx, opened: false, async open() { this.opened = true; }, async close() { this.opened = false; }, async sendReport(id, d) { window.__sent.push([id, [...d]]); }, async sendFeatureReport() {}, async receiveFeatureReport() { return new DataView(new Uint8Array([1, 1, 0, 0]).buffer); } };
+    Object.defineProperty(navigator, 'hid', { value: { addEventListener() {}, async requestDevice() { return [dev]; } } });
+  } });
+  const set = (i, a, v) => p.evaluate(([i, a, v]) => { window.__pads[i].axes[a] = v; }, [i, a, v]), press = async b => { for (const v of [1, 0]) { await p.evaluate(([b, v]) => { window.__pads[0].buttons[b].value = v; }, [b, v]); await p.waitForTimeout(80); } }, head = () => p.textContent('#guide h2'), w = ms => p.waitForTimeout(ms);
+  await p.click('[data-g=start]'); await press(0); await w(60); await p.click('[data-g=next]'); await set(0, 0, 0.5); await w(60); await set(0, 0, 1); await w(900); // inverted wheel: left is +1
+  ok('left turn learned', (await head()).includes('right')); await p.screenshot({ path: 'shots/p-wstep.jpg', type: 'jpeg', quality: 80 }); await set(0, 0, -1); await w(950); await set(0, 0, 0);
+  await set(1, 0, -1); await w(80); await set(1, 0, 1); await w(700); ok('gas learned', (await head()).includes('brake')); await set(1, 1, 1); await w(80); await set(1, 1, -1); await w(700); await p.click('[data-g=skip]'); await p.selectOption('#rot', '540'); await p.click('[data-g=next]');
+  await press(4); await press(5); await press(6); ok('setup completes', (await head()).includes('Ready')); const prof = await p.evaluate(() => JSON.parse(localStorage.getItem('midnight-hairpin.input.v1')).profiles[0]); console.log(JSON.stringify(prof));
+  ok('separate pedal device, inverted axes', prof.steer.left === 1 && prof.steer.right === -1 && prof.throttle.device === 'Test Pedals' && prof.throttle.from === 1 && prof.rotation === 540);
+  await set(0, 0, -0.5); await set(1, 0, 0); await w(100); const live = await p.textContent('#live'); console.log(live.replace(/\s+/g, ' ')); ok('live readout', live.includes('135°'));
+  await p.click('#f-con'); await p.waitForSelector('#f-on'); ok('no force after connecting', await p.evaluate(() => window.__wheel.force.lastOutput === 0 && !window.__wheel.force.gate.enabled)); await p.click('#f-on'); await p.click('#f-l'); await w(300); const v = await p.evaluate(() => window.__wheel.force.lastOutput); await w(600); const after = await p.evaluate(() => window.__wheel.force.lastOutput); console.log('nudge', v, after); ok('nudge is gentle, then ends', v < 0 && v >= -0.121 && after === 0);
+  await p.click('#f-r'); await w(100); await p.keyboard.press('F9'); ok('F9 cuts force', await p.evaluate(() => !window.__wheel.force.gate.enabled && window.__wheel.force.lastOutput === 0)); await p.screenshot({ path: 'shots/p-wheel-page.jpg', type: 'jpeg', quality: 80, fullPage: true }); await p.close();
+};
+const only = process.argv[2]; await Promise.all([only !== 'wheel' && game(), only !== 'game' && wheel()].filter(Boolean)); console.log('page errors:', errors.length ? errors : 'none'); if (errors.length) process.exitCode = 1; await browser.close(); await server.close();
