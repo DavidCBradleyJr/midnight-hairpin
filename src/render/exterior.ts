@@ -7,6 +7,7 @@ import { sign, JP } from './textures';
 export interface Exterior {
   group: THREE.Group; body: THREE.Group; wheels: THREE.Group[]; // FL FR RL RR
   brake: THREE.MeshStandardMaterial; head: THREE.MeshBasicMaterial; paint: THREE.MeshPhysicalMaterial; blink: THREE.MeshBasicMaterial;
+  lod?: THREE.LOD; modelled?: THREE.MeshStandardMaterial[]; tint?: (c: number) => void; lamps?: { value: number };
   setOpacity(v: number): void;
 }
 type P = [number, number]; // z (forward), y
@@ -94,8 +95,8 @@ export function buildExterior(spec: VehicleSpec, kind: 'coupe' | 'kei', color: n
     const ex = mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.22, 20, 1, true), chrome, -0.5, 0.27, zr - 0.02); ex.rotation.x = Math.PI / 2; (ex.material as THREE.Material).side = THREE.DoubleSide;
   }
   const plate = sign(330, 165, (g, w, h) => { g.fillStyle = kind === 'kei' ? '#f3c614' : '#eef0ea'; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill(); g.fillStyle = kind === 'kei' ? '#111' : '#0b5a34'; g.font = `700 38px ${JP}`; g.fillText('黒杉 58', w / 2, 32); g.font = '900 88px Arial'; g.fillText(plateText, w / 2 + 14, 106); g.font = `700 40px ${JP}`; g.fillText('も', 24, 104); });
-  const pm = new THREE.MeshStandardMaterial({ map: plate, emissive: 0xffffff, emissiveMap: plate, emissiveIntensity: 0.12 }); const zB = kind === 'kei' ? -1.72 : -2.17; const pl = mesh(new THREE.PlaneGeometry(0.33, 0.165), pm, 0, kind === 'kei' ? 0.5 : 0.52, zB); pl.rotation.y = Math.PI;
+  const pm = new THREE.MeshStandardMaterial({ map: plate, emissive: 0xffffff, emissiveMap: plate, emissiveIntensity: 0.12 }); const zB = kind === 'kei' ? -1.72 : -2.17; const pl = mesh(new THREE.PlaneGeometry(0.33, 0.165), pm, 0, kind === 'kei' ? 0.5 : 0.52, zB); pl.rotation.y = Math.PI; pl.userData.plate = true;
   const wheels = [[1, fz, spec.trackFront], [-1, fz, spec.trackFront], [1, rz, spec.trackRear], [-1, rz, spec.trackRear]].map(([s, z, t]) => { const g = new THREE.Group(), w = makeWheel(R, kind === 'kei' ? 0.155 : 0.215, kind === 'kei' ? 0xe8e4da : 0x7a5a38, kind === 'kei' ? 8 : 6); w.name = 'spin'; g.add(w); g.position.set(s * t / 2, R, z); group.add(g); return g; });
   const mats = new Set<THREE.Material>(); group.traverse(o => { if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) mats.add(m); });
-  return { group, body, wheels, brake, head, paint, blink, setOpacity(v) { for (const m of mats) { m.transparent = v < 0.99; m.opacity = v; m.depthWrite = v > 0.4; } } };
+  return { group, body, wheels, brake, head, paint, blink, setOpacity(this: Exterior, v) { for (const m of [...mats, ...this.modelled ?? []]) { m.transparent = v < 0.99; m.opacity = v; m.depthWrite = v > 0.4; } } };
 }

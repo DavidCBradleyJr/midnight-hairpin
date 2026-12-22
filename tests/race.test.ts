@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Timer, Trace, fmt, delta } from '../src/game/race';
-import { payout } from '../src/game/economy';
+import { payout, buy, tuned, PARTS } from '../src/game/economy';
+import { kaze } from '../src/data/cars';
 import { exportCode, fresh, importCode, parseSave } from '../src/game/save';
 
 describe('lap timing', () => {
@@ -12,10 +13,18 @@ describe('lap timing', () => {
   it('interpolates a trace', () => { const t = new Trace(100); for (let i = 0; i <= 10; i++) t.push(100 + i, i * 2); expect(t.at(104.5)).toBeCloseTo(9); expect(t.at(99)).toBeNull(); expect(t.at(200)).toBeNull(); });
 });
 describe('economy', () => {
-  it('pays the first win more than a repeat, and a loss still pays', () => { expect(payout('mochi', true, 0, 1, true).total).toBe(60000); expect(payout('mochi', true, 0, 1, false).total).toBe(30000); expect(payout('mochi', false, 9, 0, true)).toEqual({ purse: 5000, clean: 0, margin: 0, total: 5000 }); });
-  it('caps the margin bonus and never goes negative', () => { expect(payout('mochi', true, 500, 0, true)).toEqual({ purse: 60000, clean: 10000, margin: 10000, total: 80000 }); expect(payout('mochi', true, -3, 0, true).margin).toBe(0); });
+  const prize = { purse: 60000, repeat: 30000 };
+  it('pays the first win more than a repeat, and a loss still pays', () => { expect(payout(prize, true, 0, 1, true).total).toBe(60000); expect(payout(prize, true, 0, 1, false).total).toBe(30000); expect(payout(prize, false, 9, 0, true)).toEqual({ purse: 5000, clean: 0, margin: 0, total: 5000 }); });
+  it('caps the margin bonus and never goes negative', () => { expect(payout(prize, true, 500, 0, true)).toEqual({ purse: 60000, clean: 10000, margin: 10000, total: 80000 }); expect(payout(prize, true, -3, 0, true).margin).toBe(0); });
+});
+describe('garage', () => {
+  it('charges once per step, refuses what you cannot afford, and stops at the last step', () => { const s = { yen: 100000, parts: {} as Record<string, number> }; expect(buy(s, 'tires')).toBeNull(); expect(s).toEqual({ yen: 50000, parts: { tires: 1 } }); expect(buy(s, 'tires')).toContain('80,000'); expect(s.yen).toBe(50000); s.yen = 1e6; buy(s, 'tires'); const left = s.yen; expect(buy(s, 'tires')).not.toBeNull(); expect(s.yen).toBe(left); });
+  it('affords a first part after one win', () => { const cheapest = Math.min(...Object.values(PARTS).map(p => p.steps[0].cost)); expect(payout(prize, true, 0, 1, true).total).toBeGreaterThanOrEqual(cheapest); });
+  it('never touches the stock car and ignores nonsense in a save', () => { const before = JSON.stringify(kaze), t = tuned(kaze, { engine: 99, tires: -4, weight: 1 }); expect(JSON.stringify(kaze)).toBe(before); expect(t.turbo.maxBoost).toBeGreaterThan(kaze.turbo.maxBoost); expect(t.tires.muFront).toBe(kaze.tires.muFront); expect(t.mass).toBeLessThan(kaze.mass); });
+  const prize = { purse: 60000, repeat: 30000 };
 });
 describe('saves', () => {
+  it('keeps progress from before the city existed', () => { const s = parseSave(JSON.stringify({ version: 1, yen: 60000, rep: 100, wins: { mochi: 1 }, losses: 0, best: { kurosugi: 101.2 }, settings: {} })); expect(s.yen).toBe(60000); expect(s.best.kurosugi).toBe(101.2); expect(s.found.garage).toBe(1); expect(s.parts).toEqual({}); });
   it('survives damage field by field', () => { expect(parseSave('{oops')).toEqual(fresh()); expect(parseSave('null')).toEqual(fresh()); const s = parseSave(JSON.stringify({ version: 1, yen: -5, rep: 'x', wins: { mochi: 2, bad: 'x' }, best: null, settings: { fov: 9999, abs: 'no', quality: 'ultra', volume: 0.3 } })); expect(s.yen).toBe(0); expect(s.rep).toBe(0); expect(s.wins).toEqual({ mochi: 2 }); expect(s.settings.fov).toBe(95); expect(s.settings.abs).toBe(true); expect(s.settings.quality).toBe('auto'); expect(s.settings.volume).toBe(0.3); });
   it('round-trips an export code and rejects a bad one', () => { const s = fresh(); s.yen = 75000; s.wins.mochi = 1; expect(importCode(exportCode(s))).toEqual(s); expect(importCode('MH1.abc')).toBeNull(); expect(importCode('hello')).toBeNull(); expect(importCode(exportCode({ ...s, version: 9 } as any))).toBeNull(); });
 });

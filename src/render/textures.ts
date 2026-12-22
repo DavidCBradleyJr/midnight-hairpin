@@ -126,6 +126,12 @@ export function glow(size = 128, power = 2): THREE.CanvasTexture {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const d = Math.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5) / (size / 2), v = Math.max(0, 1 - d) ** power * 255; img.data.set([v, v, v, 255], (y * size + x) * 4); }
   g.putImageData(img, 0, 0); return tex(c, false, false, 1);
 }
+/** Light on the road around a car's sills: brightest along the edge, dark once past it. */
+export function underglow(): THREE.CanvasTexture {
+  const [c, g] = canvas(64, 128), img = g.createImageData(64, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const a = Math.max(0, Math.abs(x - 31.5) / 32 - 0.42) / 0.58, b = Math.max(0, Math.abs(y - 63.5) / 64 - 0.6) / 0.4, v = Math.max(0, 1 - Math.hypot(a, b)) ** 2.2 * 255; img.data.set([v, v, v, 255], (y * 64 + x) * 4); }
+  g.putImageData(img, 0, 0); return tex(c, false, false, 1);
+}
 /** Low beam with a sharp upper cut-off kicked up toward the left kerb (Japanese pattern), plus high beam. */
 export function beamCookie(high: boolean): THREE.CanvasTexture {
   const s = 512, [c, g] = canvas(s, s), img = g.createImageData(s, s);

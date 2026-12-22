@@ -1,12 +1,20 @@
 # Notes
 
 ## Where things stand
-Stage 1, the vertical slice, is playable from start to finish: title, drive, challenge, race, payout, race again. Next stages: open world, content, launch.
+Stage 2, the open city, is playable: free roam, traffic, map with directions and fast travel, seven races, garage parts and paint, saves. Next stages: content (DJ Velvet, Dr. Shimizu, Last Bus, more cars, more stations, fog and rain that change by the hour), then launch (win card, photo mode, replay, credits).
+
+## The city (src/world/city.ts)
+Tsukimori is fictional, about 24 by 24 km. Nothing is stored: `city.ts` answers questions about any point (which street, which block, how high, how bright) and the renderer builds chunks around the car. Streets are a bent grid with 96 m blocks; `ways` are the roads that leave the grid: inner and outer expressway loops, four spokes, ramps, a skyline road and Kurosugi Pass.
+- +x is west and +z is north. Everyone drives on the left.
+- `Surface` is what a car stands on. Each car owns one because it remembers whether it is on the deck or on the street below.
+- `Traffic` keeps up to 44 cars near the player. They follow signals, keep distance, turn, and wait for fast cars at crossings. They are solid but simple: no tyre physics.
+- Street races are two crossings and the shortest streets between them. Mountain and expressway races are a stretch of a way. Traffic stays on during races, thinner.
+- Rivals look down the course for traffic, choose a clear lane or brake (`Unit.mind`).
 
 ## Decisions
 - Own physics at 480 Hz, no physics engine. Guard rail contact is solved in road coordinates (distance along, distance across), which is cheap and cannot tunnel. Revisit if the open world needs free-standing objects.
 - Rivals drive the same `Vehicle` as the player, with their own style numbers. No rubber-banding.
-- Race: from the lay-by to the finish gate, 2035 m, side by side start, the rival turns translucent when the cars overlap.
+- Races start side by side. The rival turns translucent when the cars overlap. First win on a course pays most, repeats pay less, a loss still pays a little.
 - Conventions: +z forward, +x left, positive curvature, yaw and lateral offset are left. Player steering input is positive right.
 - One rear-facing render feeds all three mirrors, every second frame.
 - Force feedback is built from the HID descriptor the device reports. Unknown layout: it stays off and says why.
@@ -27,28 +35,29 @@ Mochi takes about 118 s. Simulated players (`npx vite-node tools/balance.ts`): f
 Payout: first win ¥60,000, repeat ¥30,000, clean +¥10,000, up to +¥10,000 for margin, a loss pays ¥5,000.
 
 ## Tools
-- `node tools/play.mjs` plays the slice and the wheel page in a browser and checks each step.
-- `node tools/shot.mjs a hair:race:690:11` takes screenshots from chosen spots.
+- `node tools/play.mjs [first|city|wheel|<rival id>]` plays the game in a browser and checks each step. Set `PORT` to run several at once.
+- `node tools/shot.mjs a night:street/0,0:14 deck:way/c1,1200:30 twins:race/tanuki,1500:35` takes screenshots from chosen spots.
+- `npx vite-node tools/courses.ts [rival id] [traffic]` drives every course and reports times and contacts. `tools/citymap.ts` draws the plan.
 - `npx vite-node tools/simulate.ts` prints performance figures. `npm run music` renders the songs again.
 
 ## Assets
 | Asset | Source |
 |---|---|
-| Road, trees, signs, cockpit, Mochi's van, textures | Generated in code |
+| City, roads, trees, signs, shop fronts, cockpit, textures | Generated in code |
 | Four songs in `public/radio` | Generated in code by `tools/music`. Placeholders |
 | Engine, tyres, turbo, wind | Synthesised live |
-| Player car body | Tripo text to 3D, model v3.5-20261108, 2026-12-22, private model. In the game as `public/models/hayate.glb`, 0.9 MB |
+| Car bodies `hayate`, `mochi`, `hatch`, `mid`, `taxi`, `truck` and the gloved `hand` in `public/models` | Tripo text to 3D, 2026-12-22 |
 
-Tripo prompt, car 1: "Original fictional 1990s Japanese-style two-door sports coupe, front engine rear wheel drive street tuner car", with a long low hood, slim rectangular headlights, four small round tail lights, wide fenders, pearl white paint, dark glass, five-spoke bronze wheels, and no logos, badges or text.
+Every Tripo prompt asked for an original, fictional design with no logos, badges or text. The tuned cars asked for wide arches, deep front lips, large wings and low ride height; the taxi and truck asked for plain everyday vehicles. The hand asked for a leather driving glove closed around a rim.
 
-`tools/build-car.mjs` turns the raw file into a body, a distance version and one wheel used four times, removes the badges and plate text the generator added, and moves the wheels to the right pivots. The cockpit is separate and built in code. The paint colour and lights are applied by `src/render/playerbody.ts`.
-
-The generated shape is close to real late-1990s Japanese coupes. Decide before launch whether to restyle it.
+`tools/build-cars.mjs` turns each raw car into a body, a distance version and one wheel used four times, and moves the wheels to the right pivots. `tools/build-hand.mjs` does the glove. Paint, lamps and glove colours are applied by shaders in `src/render/carbody.ts` and `cockpit.ts`, so one body can be any colour. The cockpit is built in code.
 
 ## Not verified
 - Frame rate on a real graphics card. All checks so far ran on a software renderer.
 - How any of the audio sounds.
-- The generated car from every angle in daylight.
+- Phone tilt steering, and frame rate on phones.
+- How hard each street race is for a person. Times come from simulated drivers.
 - Any real wheel, controller or phone.
 - Whether the title is already used by another game.
+- Traffic during long play sessions. Automated drives covered a few minutes each.
 - Japanese signs rely on fonts installed on the player's computer.

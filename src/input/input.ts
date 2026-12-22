@@ -6,9 +6,9 @@ export type KeyAction = Action | 'left' | 'right' | 'throttle' | 'brake' | 'clut
 export const DEFAULT_KEYS: Record<string, KeyAction> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'throttle', KeyW: 'throttle', ArrowDown: 'brake', KeyS: 'brake',
   Space: 'handbrake', KeyE: 'shiftUp', ShiftLeft: 'shiftUp', KeyQ: 'shiftDown', ControlLeft: 'shiftDown', KeyC: 'clutch', KeyF: 'highBeam', KeyV: 'camera', KeyZ: 'lookLeft', KeyX: 'lookRight',
-  Escape: 'pause', KeyP: 'pause', BracketRight: 'radioNext', BracketLeft: 'radioPrev', KeyR: 'reset', KeyT: 'transmission', KeyO: 'wipers', Enter: 'confirm', F9: 'ffbOff', KeyH: 'horn',
+  Escape: 'pause', KeyP: 'pause', BracketRight: 'radioNext', BracketLeft: 'radioPrev', KeyR: 'reset', KeyT: 'transmission', KeyO: 'wipers', Enter: 'confirm', F9: 'ffbOff', KeyH: 'horn', KeyM: 'map', Tab: 'map',
 };
-export const DEFAULT_PAD: Partial<Record<Action, number>> = { shiftUp: 5, shiftDown: 4, handbrake: 0, highBeam: 3, camera: 11, reset: 8, pause: 9, radioNext: 15, radioPrev: 14, wipers: 13, transmission: 12, confirm: 0, horn: 10 };
+export const DEFAULT_PAD: Partial<Record<Action, number>> = { shiftUp: 5, shiftDown: 4, handbrake: 0, highBeam: 3, camera: 11, reset: 8, pause: 9, radioNext: 15, radioPrev: 14, wipers: 13, transmission: 12, confirm: 0, horn: 10, map: 2 };
 const store = 'midnight-hairpin.input.v1';
 
 export class Input {

@@ -9,7 +9,7 @@ export class Terrain {
   readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number;
   /** Per metre: [left side, right side]. */
   readonly edge: [EdgeKind[], EdgeKind[]] = [[], []];
-  constructor(readonly road: Road) {
+  constructor(readonly road: Road, private readonly outer?: (x: number, z: number) => { y: number; gap: number }) {
     let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
     for (let i = 0; i < road.n; i += 3) {
       const key = this.key(road.x[i], road.z[i]);
@@ -36,6 +36,8 @@ export class Terrain {
   }
   private key(x: number, z: number) { return (Math.floor(x / this.cell) + 500) * 2000 + Math.floor(z / this.cell) + 500; }
 
+  /** Clear distance to any other road. */
+  gap(x: number, z: number) { return this.outer ? this.outer(x, z).gap : 1e9; }
   /** Distance to the nearest road sample (capped at ~120 m) and blended road height. */
   near(x: number, z: number): { dist: number; y: number; i: number } {
     const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell);
@@ -63,6 +65,9 @@ export class Terrain {
     const side = (x - 95) * 0.42;
     const ridges = (fbm(x * 0.011, z * 0.011, 4) - 0.5) * 46;
     const small = (fbm(x * 0.06 + 40, z * 0.06, 3) - 0.5) * 4;
-    return y - 0.35 + away * (side * 0.85 + ridges * 0.8 + small) + far * (side * 0.5 + (side < 0 ? -30 : 26));
+    const own = y - 0.35 + away * (side * 0.85 + ridges * 0.8 + small) + far * (side * 0.5 + (side < 0 ? -30 : 26));
+    if (!this.outer || dist < 9) return own;
+    // Meet the country around it, and make way where another road leaves from either end.
+    const o = this.outer(x, z), k = Math.max(smoothstep(150, 245, dist), smoothstep(0.38, 0.62, dist / (dist + o.gap))); return own + (o.y - own) * k;
   }
 }

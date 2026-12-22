@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { loadModel, part } from './carbody';
+import { chain } from './shared';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Vehicle } from '../physics/vehicle';
 import { canvas, tex, sign, JP } from './textures';
@@ -28,6 +30,7 @@ export class Cockpit {
   readonly hood: THREE.Mesh; private hoodPaint: THREE.MeshPhysicalMaterial;
   private glow: THREE.PointLight;
 
+  repaint(c: number) { this.hoodPaint.color.set(c); }
   constructor(private readonly opt: CockpitOptions, paint: number) {
     const G = this.group, r = mulberry(8);
     // --- materials ---
@@ -135,7 +138,7 @@ export class Cockpit {
       for (let i = 0; i < 4; i++) { const y = 0.031 - i * 0.0195, l = [0.024, 0.029, 0.027, 0.021][i]; cap(0.0092, l, 0.017, y, 0.0215, 0, 0, Math.PI / 2 - 0.06 * (i - 1.5)); cap(0.0087, l * 0.75, -0.0115, y, 0.0125, 0, -1.05, Math.PI / 2); cap(0.0082, 0.012, -0.017, y, -0.006, 0, -1.9, Math.PI / 2); const k = new THREE.Mesh(new THREE.SphereGeometry(0.0098, 10, 8), palmM); k.position.set(0.034, y, 0.025); h.add(k); }
       cap(0.0105, 0.036, 0.006, 0.05, 0.012, 0.35, 0, 0.45); // thumb
       const wr = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.03, 16), palmM); wr.position.set(0.055, -0.024, 0.002); wr.rotation.z = -1.1; h.add(wr);
-      const holder = new THREE.Group(); holder.add(h); h.scale.x = s; h.scale.z = 1; h.scale.y = 1; tilt.add(holder); this.hands.push(holder);
+      h.name = 'grip'; const holder = new THREE.Group(); holder.add(h); h.scale.x = s; h.scale.z = 1; h.scale.y = 1; tilt.add(holder); this.hands.push(holder);
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.041, 1, 16), sleeve); arm.geometry.translate(0, 0.5, 0); arm.geometry.rotateX(Math.PI / 2); G.add(arm); this.arms.push(arm);
     }
 
@@ -180,7 +183,7 @@ export class Cockpit {
 
     // the dials spill a little warm light on the column and hands
     this.glow = new THREE.PointLight(new THREE.Color(col), 0.16, 1.1, 1.5); this.glow.position.set(DX, 0.93, 0.44); G.add(this.glow);
-    const fillL = new THREE.PointLight(0xa3b2dd, 0.42, 2.2, 1.4); fillL.position.set(0.15, 1.22, 0.12); G.add(fillL);
+    const fillL = new THREE.PointLight(0xa3b2dd, 0.72, 2.2, 1.4); fillL.position.set(0.15, 1.22, 0.12); G.add(fillL);
   }
 
   private dial(x: number, y: number, z: number, rad: number, s: any, color: string, parent: THREE.Object3D = this.group): Gauge {
@@ -205,6 +208,23 @@ export class Cockpit {
     const a = g.a0 + (g.a1 - g.a0) * clamp((g.value - g.min) / range, -0.02, 1.03); g.needle.rotation.z = -a;
     if (g.peak) { if (g.value >= g.peakValue!) { g.peakValue = g.value; g.peakHold = 2.2; } else if ((g.peakHold! -= dt) < 0) g.peakValue = Math.max(g.value, g.peakValue! - dt * 1.4 * range * 0.4); g.peak.rotation.z = -(g.a0 + (g.a1 - g.a0) * clamp((g.peakValue! - g.min) / range, 0, 1)); }
   }
+  /** Replaces the simple gloves with the modelled pair. The left hand is the right one mirrored. */
+  async fitHands(base: string) {
+    try {
+      const m = part(await loadModel(base, 'hand'), 'hand')!; m.mat.roughness = 0.5; m.mat.metalness = 0; m.mat.roughnessMap = m.mat.metalnessMap = null; m.mat.envMapIntensity = 1.1;
+      // tan leather driving gloves under a dark jacket sleeve: keep the folds and seams of the scan, replace its colours
+      chain(m.mat, 'glove', sh => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHand = position;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHand; float gSleeve;').replace('#include <map_fragment>', `#include <map_fragment>
+          { float l = dot(diffuseColor.rgb, vec3(.3, .55, .15)), k = smoothstep(.0, .3, l); gSleeve = smoothstep(.104, .108, dot(vHand, vec3(-.104, -.467, .878)));
+            vec3 hide = mix(vec3(.115, .052, .022), vec3(.31, .155, .068), k); diffuseColor.rgb = mix(hide, mix(vec3(.006, .007, .01), vec3(.045, .05, .065), k), gSleeve); }`)
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .9, gSleeve);');
+      });
+      for (const hand of this.hands) { const grip = hand.getObjectByName('grip')!; grip.clear(); const o = new THREE.Mesh(m.geo, m.mat); o.castShadow = o.receiveShadow = true; o.rotation.set(0.1, -0.42, 0, 'YXZ'); grip.add(o); }
+      this.cuff.set(-0.019, -0.085, 0.16).applyEuler(new THREE.Euler(0.1, -0.42, 0, 'YXZ'));
+    } catch (e) { console.info('Using the built-in gloves', e); }
+  }
+  private cuff = new THREE.Vector3(0.056, -0.026, 0.006);
   setPaint(c: number) { this.hoodPaint.color.set(c); }
 
   update(dt: number, car: Vehicle, input: { wheelAngle: number; rain: number; highBeam: boolean; light: number; braking: number }, radio: RadioView) {
@@ -219,7 +239,7 @@ export class Cockpit {
     const slide = clamp(wa * 0.75, -0.8, 0.8), tilt = this.wheel.parent!; tilt.updateMatrixWorld();
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? 1 : -1; // local +x is the driver's right: hand 0 right, hand 1 left
-      const base = (s > 0 ? 0.1 : Math.PI - 0.1) - slide, hand = this.hands[i];
+      const base = (s > 0 ? 0.3 : Math.PI - 0.3) - slide, hand = this.hands[i];
       const lx = Math.cos(base) * 0.176, ly = Math.sin(base) * 0.176;
       hand.position.set(lx, ly, 0); hand.rotation.set(0, 0, s > 0 ? base : base - Math.PI);
       if (i === 1 && this.reach > 0.01) { // left hand goes to the lever
@@ -227,8 +247,8 @@ export class Cockpit {
         hand.position.lerp(k, q); hand.position.z += Math.sin(q * Math.PI) * 0.05; hand.rotation.z = THREE.MathUtils.lerp(hand.rotation.z, 0.9, q); hand.rotation.x = -0.9 * q;
       }
       // forearm from the elbow to the wrist
-      const elbow = tmpB.set(DX - s * 0.25, 0.6, -0.16), wrist = this.group.worldToLocal(hand.localToWorld(tmpC.set(s * 0.056, -0.026, 0.006)));
-      const arm = this.arms[i]; arm.position.copy(elbow); this.group.localToWorld(tmpD.copy(wrist)); arm.up.set(0, 1, 0); arm.lookAt(tmpD); arm.scale.z = elbow.distanceTo(wrist);
+      const elbow = tmpB.set(DX - s * 0.25, 0.6, -0.16), wrist = this.group.worldToLocal(hand.localToWorld(tmpC.set(s * this.cuff.x, this.cuff.y, this.cuff.z)));
+      const arm = this.arms[i]; arm.position.copy(elbow); this.group.localToWorld(tmpD.copy(wrist)); arm.up.set(0, 1, 0); arm.lookAt(tmpD); arm.scale.z = elbow.distanceTo(wrist) + 0.01;
     }
     this.pedals[0].rotation.x = (this.reach > 0.3 && car.gearbox.mode !== 'auto' ? this.reach : c.clutch) * -0.32; this.pedals[1].rotation.x = -c.brake * 0.24; this.pedals[2].rotation.x = -car.throttleOpen * 0.34;
     // gauges

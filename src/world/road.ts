@@ -16,6 +16,12 @@ export interface RoadDef {
   segments: Segment[];
   startHeight: number;
   easing: number;       // metres of transition blended into each bend
+  origin?: { x: number; z: number; h: number }; // where the first metre sits on the map, and its heading in degrees
+}
+/** A road laid through points on the map instead of written bend by bend. */
+export interface PathDef {
+  id: string; name: string; nameJa: string; points: { x: number; y: number; z: number }[];
+  halfWidth: number | ((s: number, length: number) => number); closed?: boolean; median?: boolean; elevated?: boolean; bank?: boolean; smoothY?: number;
 }
 export interface RoadPoint {
   x: number; y: number; z: number; h: number;
@@ -48,7 +54,12 @@ export class Road {
   readonly hairpins: Hairpin[] = [];
   readonly tags: { tag: string; from: number; to: number }[] = [];
 
-  constructor(readonly def: RoadDef) {
+  readonly closed: boolean = false; readonly median: boolean = false; readonly elevated: boolean = false;
+  constructor(readonly def: RoadDef | PathDef) {
+    if ('points' in def) {
+      this.closed = !!def.closed; this.median = !!def.median; this.elevated = !!def.elevated;
+      const b = bake(def); this.n = b.x.length; this.length = this.n - 1; ({ x: this.x, y: this.y, z: this.z, h: this.h, k: this.k, kv: this.kv, grade: this.grade, bank: this.bank, halfWidth: this.halfWidth } = b); return;
+    }
     const total = Math.round(def.segments.reduce((a, s) => a + s.len, 0));
     const n = total + 1;
     this.n = n; this.length = total;
@@ -75,7 +86,7 @@ export class Road {
     this.k = k; this.grade = g; this.halfWidth = w; this.bank = b;
     this.x = new Float64Array(n); this.y = new Float64Array(n); this.z = new Float64Array(n);
     this.h = new Float64Array(n); this.kv = new Float64Array(n);
-    this.y[0] = def.startHeight;
+    this.y[0] = def.startHeight; if (def.origin) { this.x[0] = def.origin.x; this.z[0] = def.origin.z; this.h[0] = def.origin.h * Math.PI / 180; }
     for (let j = 1; j < n; j++) {
       this.h[j] = this.h[j - 1] + (k[j] + k[j - 1]) / 2;
       const hm = (this.h[j] + this.h[j - 1]) / 2;
@@ -89,6 +100,12 @@ export class Road {
   /** Nearest road point. `hint` is the previous s; pass -1 for a global search. */
   locate(px: number, pz: number, hint: number, out: RoadPoint): RoadPoint {
     let lo = 0, hi = this.n - 1;
+    if (hint >= 0 && this.closed) {
+      let bi = 0, bd2 = Infinity; const N = this.n - 1, c = Math.floor(hint);
+      for (let q = c - 14; q <= c + 15; q++) { const i = ((q % N) + N) % N, dx = px - this.x[i], dz = pz - this.z[i], d = dx * dx + dz * dz; if (d < bd2) { bd2 = d; bi = i; } }
+      const h = this.h[bi], along = (px - this.x[bi]) * Math.sin(h) + (pz - this.z[bi]) * Math.cos(h); let s = bi + Math.max(-1, Math.min(1, along)); if (s < 0) s += N; if (s >= N) s -= N;
+      this.at(s, out); out.d = (px - out.x) * Math.cos(out.h) - (pz - out.z) * Math.sin(out.h); return out;
+    }
     if (hint >= 0) { lo = Math.max(0, Math.floor(hint) - 14); hi = Math.min(this.n - 1, Math.ceil(hint) + 14); }
     let best = lo, bd = Infinity;
     for (let i = lo; i <= hi; i++) {
@@ -105,7 +122,7 @@ export class Road {
   }
 
   at(s: number, out: RoadPoint): RoadPoint {
-    s = Math.max(0, Math.min(this.length, s));
+    s = this.closed ? ((s % this.length) + this.length) % this.length : Math.max(0, Math.min(this.length, s));
     const i = Math.min(this.n - 2, Math.floor(s)), f = s - i, g = 1 - f;
     out.s = s; out.d = 0;
     out.x = this.x[i] * g + this.x[i + 1] * f; out.y = this.y[i] * g + this.y[i + 1] * f; out.z = this.z[i] * g + this.z[i + 1] * f;
@@ -125,3 +142,28 @@ export class Road {
 }
 export const newPoint = (): RoadPoint => ({ x: 0, y: 0, z: 0, h: 0, k: 0, kv: 0, grade: 0, bank: 0, halfWidth: 3.5, d: 0, s: 0 });
 const scratch = newPoint();
+
+/** Catmull-Rom through the points, resampled to exactly one sample per metre. */
+function bake(def: PathDef) {
+  const P = def.points, m = P.length, c = !!def.closed, get = (i: number) => c ? P[((i % m) + m) % m] : i < 0 ? { x: 2 * P[0].x - P[1].x, y: P[0].y, z: 2 * P[0].z - P[1].z } : i >= m ? { x: 2 * P[m - 1].x - P[m - 2].x, y: P[m - 1].y, z: 2 * P[m - 1].z - P[m - 2].z } : P[i];
+  const fx: number[] = [], fy: number[] = [], fz: number[] = [], len: number[] = [0];
+  for (let i = 0; i < (c ? m : m - 1); i++) {
+    const a = get(i - 1), b = get(i), d = get(i + 1), e = get(i + 2); const kn = (p: any, q: any) => Math.max(1e-3, Math.hypot(p.x - q.x, p.z - q.z) ** 0.5);
+    const t0 = 0, t1 = t0 + kn(a, b), t2 = t1 + kn(b, d), t3 = t2 + kn(d, e), steps = Math.max(2, Math.ceil(Math.hypot(b.x - d.x, b.z - d.z) / 0.8));
+    for (let j = 0; j < steps; j++) {
+      const t = t1 + (t2 - t1) * j / steps, mix = (p: number, q: number, u: number, v: number) => (p * (v - t) + q * (t - u)) / (v - u);
+      const v = (k: 'x' | 'z') => { const A1 = mix(a[k], b[k], t0, t1), A2 = mix(b[k], d[k], t1, t2), A3 = mix(d[k], e[k], t2, t3); return mix(mix(A1, A2, t0, t2), mix(A2, A3, t1, t3), t1, t2); };
+      const f = j / steps; fx.push(v('x')); fz.push(v('z')); fy.push(b.y + (d.y - b.y) * f * f * (3 - 2 * f));
+    }
+  }
+  const last = c ? P[0] : P[m - 1]; fx.push(last.x); fy.push(last.y); fz.push(last.z);
+  for (let i = 1; i < fx.length; i++) len.push(len[i - 1] + Math.hypot(fx[i] - fx[i - 1], fz[i] - fz[i - 1]));
+  const L = Math.max(4, Math.round(len[len.length - 1])), n = L + 1, F = () => new Float64Array(n), x = F(), z = F(), h = F(), k = F(), kv = F(), grade = F(), bank = F(), halfWidth = F(); let y = F();
+  for (let i = 0, j = 0; i < n; i++) { const q = i / L * len[len.length - 1]; while (j < len.length - 2 && len[j + 1] < q) j++; const f = (q - len[j]) / Math.max(1e-9, len[j + 1] - len[j]); x[i] = fx[j] + (fx[j + 1] - fx[j]) * f; y[i] = fy[j] + (fy[j + 1] - fy[j]) * f; z[i] = fz[j] + (fz[j + 1] - fz[j]) * f; }
+  const w = (i: number) => c ? ((i % L) + L) % L : Math.max(0, Math.min(L, i));
+  if (def.smoothY) { const r = def.smoothY, y0 = y[0], y1 = y[L]; for (let p = 0; p < 2; p++) { const o = F(); let sum = 0; for (let i = -r; i <= r; i++) sum += y[w(i)]; for (let i = 0; i < n; i++) { o[i] = sum / (2 * r + 1); sum += y[w(i + r + 1)] - y[w(i - r)]; } y = o; } if (!c) for (let i = 0; i < Math.min(r, L / 2); i++) { const q = 1 - i / r; y[i] += (y0 - y[i]) * q; y[L - i] += (y1 - y[L - i]) * q; } }
+  for (let i = 0; i < n; i++) { const a = w(i - 1), b = w(i + 1); let g = Math.atan2(x[b] - x[a], z[b] - z[a]); if (i) { while (g - h[i - 1] > Math.PI) g -= 2 * Math.PI; while (g - h[i - 1] < -Math.PI) g += 2 * Math.PI; } h[i] = g; grade[i] = (y[b] - y[a]) / Math.max(1, Math.hypot(x[b] - x[a], z[b] - z[a])); }
+  for (let i = 0; i < n; i++) { const a = Math.max(0, i - 3), b = Math.min(L, i + 3); k[i] = (h[b] - h[a]) / (b - a); kv[i] = (grade[Math.min(L, i + 4)] - grade[Math.max(0, i - 4)]) / 8; }
+  for (let i = 0; i < n; i++) { bank[i] = def.bank ? Math.max(-0.075, Math.min(0.075, k[i] * 1.6)) * Math.min(1, i / 60, (L - i) / 60) : 0; halfWidth[i] = typeof def.halfWidth === 'number' ? def.halfWidth : def.halfWidth(i, L); }
+  return { x, y, z, h, k, kv, grade, bank, halfWidth };
+}

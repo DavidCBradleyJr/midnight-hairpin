@@ -1,6 +1,16 @@
 import type { VehicleSpec } from './spec';
 import { Gearbox } from './gearbox';
-import { Road, newPoint, type RoadPoint } from '../world/road';
+import { newPoint, type RoadPoint } from '../world/road';
+
+/** What a car stands on: a single road, or the whole city. */
+export interface Track {
+  readonly length: number; readonly closed?: boolean;
+  at(s: number, out: RoadPoint): RoadPoint;
+  locate(x: number, z: number, hint: number, out: RoadPoint): RoadPoint;
+  /** Extra solid things (buildings, pillars, traffic) and gaps in the barriers. */
+  solve?(car: Vehicle, dt: number): void;
+  barrier?(road: RoadPoint, side: number): boolean;
+}
 
 export const STEP = 1 / 480;
 const G = 9.81;
@@ -61,13 +71,15 @@ export class Vehicle {
   readonly assists: Assists;
   controls: Controls = { steer: 0, throttle: 0, brake: 0, handbrake: 0, clutch: 0 };
 
-  constructor(public spec: VehicleSpec, readonly track: Road, assists: Assists = defaultAssists()) {
+  constructor(public spec: VehicleSpec, readonly track: Track, assists: Assists = defaultAssists()) {
     this.gearbox = new Gearbox(spec); this.rpm = spec.engine.idle; this.assists = assists;
   }
 
   reset(s: number, d: number, speed = 0) {
-    const p = this.track.at(s, this.road);
-    this.x = p.x + Math.cos(p.h) * d; this.z = p.z - Math.sin(p.h) * d; this.yaw = p.h;
+    const p = this.track.at(s, this.road); this.placeAt(p.x + Math.cos(p.h) * d, p.z - Math.sin(p.h) * d, p.h, speed, s);
+  }
+  placeAt(x: number, z: number, h: number, speed = 0, s = this.road.s) {
+    this.x = x; this.z = z; this.yaw = h;
     this.u = speed; this.v = this.r = 0;
     this.heave = this.heaveV = this.pitch = this.pitchV = this.roll = this.rollV = 0;
     this.ax = this.ay = this.steerAngle = 0; this.boost = 0; this.impact = this.scrape = this.blowOff = 0;
@@ -278,6 +290,15 @@ export class Vehicle {
     this.collide(dt);
   }
 
+  /** One solid contact: n points out of the obstacle, p is the touching point, other is the obstacle's velocity. Returns the hit speed. */
+  hit(nx: number, nz: number, depth: number, px: number, pz: number, ox = 0, oz = 0, share = 1): number {
+    this.x += nx * depth * share; this.z += nz * depth * share; const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), rx = px - this.x, rz = pz - this.z;
+    let vx = this.u * sy + this.v * cy, vz = this.u * cy - this.v * sy; const cx = vx + this.r * rz - ox, cz = vz - this.r * rx - oz, vn = cx * nx + cz * nz; // yaw rate + turns forward toward +x
+    if (vn >= 0) return 0; const arm = rz * nx - rx * nz, inv = 1 / this.spec.mass + arm * arm / (this.spec.yawInertia * 1.6), j = -1.2 * vn / inv * share, tx = -nz, tz = nx, vt = cx * tx + cz * tz, jt = Math.max(-0.22 * j, Math.min(0.22 * j, -vt * this.spec.mass * 0.25)), ta = rz * tx - rx * tz;
+    vx += (nx * j + tx * jt) / this.spec.mass; vz += (nz * j + tz * jt) / this.spec.mass; this.r += (arm * j + ta * jt) / (this.spec.yawInertia * 1.6); this.r = clamp(this.r, -3, 3);
+    this.u = vx * sy + vz * cy; this.v = vx * cy - vz * sy; if (-vn > 0.5) { this.impact = Math.max(this.impact, -vn); this.impactSide = Math.sign(-(nx * cy - nz * sy)); } this.scrape = Math.max(this.scrape, Math.min(1, Math.abs(this.u) / 25)); return -vn;
+  }
+
   /** Guard rails and walls follow the road edge, so contact is solved in road space. */
   private collide(dt: number) {
     const { spec, road } = this;
@@ -288,8 +309,9 @@ export class Vehicle {
     const limit = road.halfWidth + 0.62 - reach;
     const over = Math.abs(road.d) - limit;
     // Blocks at both ends of the road.
-    if (road.s <= 2 || road.s >= this.track.length - 6) { const q = Math.max(0, 1 - 4 * dt); this.u *= q; this.v *= q; }
-    if (over <= 0) return;
+    if (!this.track.closed && (road.s <= 2 || road.s >= this.track.length - 6)) { const q = Math.max(0, 1 - 4 * dt); this.u *= q; this.v *= q; }
+    this.track.solve?.(this, dt);
+    if (over <= 0 || this.track.barrier && !this.track.barrier(road, Math.sign(road.d))) return;
     const side = Math.sign(road.d);
     const nx = Math.cos(road.h) * side, nz = -Math.sin(road.h) * side;
     this.x -= nx * over; this.z -= nz * over;

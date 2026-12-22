@@ -1,8 +1,10 @@
 # Midnight Hairpin
 
-A first-person touge racing game that runs in the browser. One wet mountain road, a turbo coupe, a working cockpit, a radio, and a rice-cake delivery driver who is quicker than expected.
+A first-person touge racing game that runs in the browser. A made-up city the size of Tokyo at night, with expressway loops, docks and a mountain pass, taxis to thread between, and tuned cars that race you if you flash your high beams.
 
-This is the first playable slice: one car, one pass, one rival.
+Play it: https://davidcbradleyjr.github.io/midnight-hairpin/
+
+This is stage 2, the open city: one car to upgrade and paint, seven races, traffic, a full map with directions and fast travel. More rivals and cars come next.
 
 ## Run it
 
@@ -13,7 +15,7 @@ Node 20 or newer.
 
 Open the address it prints. `/wheel/` is the steering wheel setup and test page. Force feedback needs desktop Chrome or Edge, on `localhost` or HTTPS. Everything else works without it.
 
-    npm test          # timing, money, saves, gears, input mapping, force feedback safety
+    npm test          # timing, money, saves, gears, input mapping, force feedback safety, city roads and traffic
     npm run build     # static files in dist/
 
 ## Controls
@@ -22,6 +24,7 @@ Open the address it prints. `/wheel/` is the steering wheel setup and test page.
 |---|---|---|
 | Steer, gas, brake | Arrow keys or WASD | Left stick, triggers |
 | High beams, challenge a rival | F | Y |
+| Map | M or Tab | X |
 | Automatic / manual | T | D-pad up |
 | Shift up, down | E, Q | RB, LB |
 | Handbrake | Space | A |

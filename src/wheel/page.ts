@@ -8,7 +8,7 @@ const root = document.getElementById('wheel')!, input = new Input(null), force =
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector(s) as T;
 const short = (id: string) => id.replace(/\s*\((?:STANDARD GAMEPAD )?Vendor:.*$/i, '').trim() || 'Wheel';
-const ACTIONS: [Action, string][] = [['shiftUp', 'Shift up'], ['shiftDown', 'Shift down'], ['highBeam', 'High beams / challenge'], ['handbrake', 'Handbrake'], ['pause', 'Pause'], ['camera', 'Change view'], ['lookLeft', 'Look left'], ['lookRight', 'Look right'], ['radioNext', 'Next station'], ['radioPrev', 'Previous station'], ['wipers', 'Wipers'], ['transmission', 'Auto / manual'], ['reset', 'Back on the road'], ['ffbOff', 'Force feedback off'], ['gear1', '1st gear'], ['gear2', '2nd gear'], ['gear3', '3rd gear'], ['gear4', '4th gear'], ['gear5', '5th gear'], ['gear6', '6th gear'], ['gearR', 'Reverse gear']];
+const ACTIONS: [Action, string][] = [['shiftUp', 'Shift up'], ['shiftDown', 'Shift down'], ['highBeam', 'High beams / challenge'], ['handbrake', 'Handbrake'], ['pause', 'Pause'], ['camera', 'Change view'], ['lookLeft', 'Look left'], ['lookRight', 'Look right'], ['radioNext', 'Next station'], ['radioPrev', 'Previous station'], ['wipers', 'Wipers'], ['transmission', 'Auto / manual'], ['map', 'Map'], ['reset', 'Back on the road'], ['ffbOff', 'Force feedback off'], ['gear1', '1st gear'], ['gear2', '2nd gear'], ['gear3', '3rd gear'], ['gear4', '4th gear'], ['gear5', '5th gear'], ['gear6', '6th gear'], ['gearR', 'Reverse gear']];
 
 root.innerHTML = `
 <a href="../">Back to the game</a>

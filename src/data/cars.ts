@@ -39,3 +39,12 @@ export const mochiKei: VehicleSpec = {
   steering: { maxAngle: 0.66, ratio: 14, ackermann: 0.6 },
   aero: { drag: 0.37, lift: 0.05 },
 };
+
+/** Rivals' cars are built like the player's: real drivetrains and tires, no hidden help. */
+const like = (base: VehicleSpec, o: Partial<{ [K in keyof VehicleSpec]: VehicleSpec[K] extends object ? Partial<VehicleSpec[K]> : VehicleSpec[K] }>): VehicleSpec => { const r: any = { ...base }; for (const [k, v] of Object.entries(o)) r[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...(base as any)[k], ...v } : v; return r; };
+/** Paperboy's early-80s hatch: no turbo, 990 kg, all revs. */
+export const paperHatch = like(kaze, { id: 'paper-hatch', name: 'Orizuru 1.6', mass: 990, yawInertia: 1380, pitchInertia: 1300, rollInertia: 330, wheelbase: 2.4, cgToFront: 1.12, trackFront: 1.44, trackRear: 1.44, halfWidth: 0.84, suspension: { kFront: 36000, kRear: 31000, cFront: 3200, cRear: 2800, arbFront: 13000, arbRear: 9000 }, tires: { muFront: 1.13, muRear: 1.16 }, engine: { idle: 1000, redline: 8200, limiter: 8500, inertia: 0.1, friction: 16, curve: [[0, 90], [1000, 118], [3000, 158], [5000, 176], [6500, 178], [7800, 166], [8500, 140], [9500, 50]] }, turbo: { maxBoost: 0, gain: 0 }, gearbox: { ratios: [3.2, 2.05, 1.5, 1.16, 0.93], final: 4.6 }, aero: { drag: 0.37 } });
+/** The Tanuki Twins' mid-engine pair: strong on the expressway, nervous at the limit. */
+export const twinMid = like(kaze, { id: 'twin-mid', name: 'Ponpoko MR', mass: 1230, yawInertia: 1650, wheelbase: 2.62, cgToFront: 1.45, cgHeight: 0.44, trackFront: 1.47, trackRear: 1.5, suspension: { kFront: 40000, kRear: 50000, cFront: 3700, cRear: 4300, arbFront: 17000, arbRear: 9000 }, tires: { muFront: 1.1, muRear: 1.2 }, turbo: { maxBoost: 1.05, gain: 0.66 }, brakes: { bias: 0.58 } });
+/** What people without a name of their own turn up in. */
+export const streetCoupe = like(kaze, { id: 'street-coupe', name: 'Hayate S20', turbo: { maxBoost: 0.8 } });

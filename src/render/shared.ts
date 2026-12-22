@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export const shared = {
   uHeadPos: { value: new THREE.Vector3() }, uHeadDir: { value: new THREE.Vector3(0, 0, 1) }, uHeadPower: { value: 1 },
   uTime: { value: 0 }, uWet: { value: 0.45 }, uFadeCenter: { value: new THREE.Vector3() },
+  uRefl: { value: null as THREE.Texture | null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uClock: { value: 0 },
 };
 /** Retro-reflection: paint, signs and reflectors return headlight light straight to the driver. */
 export function retro<T extends THREE.MeshStandardMaterial>(m: T, strength: number, useMap = true): T {
@@ -37,3 +38,9 @@ export function chain(m: THREE.Material, key: string, fn: (sh: any) => void) {
   m.onBeforeCompile = (sh, r) => { if (old) prev.call(m, sh, r); fn(sh); };
   m.customProgramCacheKey = () => (m as any)._chainKey;
 }
+
+/** Wet-ground reflection of everything on layer 1, blurred along the ground the way rain-soaked asphalt smears light. */
+export const REFLECT = `
+  uniform sampler2D uRefl; uniform mat4 uReflM; uniform float uReflOn;
+  vec3 wetMirror(vec3 world, vec3 n, float rough, float jitter){ vec4 q = uReflM * vec4(world, 1.); vec2 uv = q.xy / q.w + n.xz * .014; float len = (.006 + rough * .085); vec3 c = vec3(0.); float ws = 0.;
+    for (int i = 0; i < 7; i++) { float f = (float(i) + jitter) / 7. * 2. - 1.; float w = exp(-f * f * 2.2); c += min(texture2D(uRefl, uv + vec2(f * .004 * rough, f * len)).rgb, vec3(9.)) * w; ws += w; } return c / ws * uReflOn; }`;

@@ -2,7 +2,7 @@
 export interface AxisMap { device: string; axis: number; from: number; to: number; dead?: number }     // raw `from` = 0, raw `to` = 1
 export interface SteerMap { device: string; axis: number; left: number; center: number; right: number; dead?: number }
 export interface ButtonMap { device: string; button: number }
-export type Action = 'shiftUp' | 'shiftDown' | 'handbrake' | 'highBeam' | 'camera' | 'lookLeft' | 'lookRight' | 'pause' | 'radioNext' | 'radioPrev' | 'wipers' | 'reset' | 'transmission' | 'confirm' | 'ffbOff' | 'horn'
+export type Action = 'shiftUp' | 'shiftDown' | 'handbrake' | 'highBeam' | 'camera' | 'lookLeft' | 'lookRight' | 'pause' | 'radioNext' | 'radioPrev' | 'wipers' | 'reset' | 'transmission' | 'confirm' | 'ffbOff' | 'horn' | 'map'
   | 'gear1' | 'gear2' | 'gear3' | 'gear4' | 'gear5' | 'gear6' | 'gearR';
 export interface WheelProfile {
   version: 1; name: string; steer: SteerMap;

@@ -7,10 +7,10 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 // A lamp millimetres from a surface can overflow half floats and turn bloom into noise.
 THREE.ShaderChunk.opaque_fragment += '\n{ float mhL = max(max(gl_FragColor.r, gl_FragColor.g), max(gl_FragColor.b, 1.)); gl_FragColor.rgb *= min(1. + log2(mhL) * .75, 6.) / mhL; }';
 export type Quality = 'low' | 'medium' | 'high';
-export const QUALITY: Record<Quality, { scale: number; samples: number; bloom: boolean; shadow: number; lamps: number; mirror: number; view: number }> = {
-  low: { scale: 0.75, samples: 0, bloom: true, shadow: 0, lamps: 3, mirror: 256, view: 330 },
-  medium: { scale: 1, samples: 2, bloom: true, shadow: 1024, lamps: 4, mirror: 384, view: 520 },
-  high: { scale: 1, samples: 4, bloom: true, shadow: 2048, lamps: 6, mirror: 640, view: 900 },
+export const QUALITY: Record<Quality, { scale: number; samples: number; bloom: boolean; shadow: number; lamps: number; mirror: number; view: number; wet: number; reach: number; detail: number; traffic: number }> = {
+  low: { scale: 0.75, samples: 0, bloom: true, shadow: 0, lamps: 3, mirror: 256, view: 330, wet: 0.25, reach: 650, detail: 170, traffic: 20 },
+  medium: { scale: 1, samples: 2, bloom: true, shadow: 1024, lamps: 4, mirror: 384, view: 520, wet: 0.35, reach: 900, detail: 260, traffic: 32 },
+  high: { scale: 1, samples: 4, bloom: true, shadow: 2048, lamps: 6, mirror: 640, view: 900, wet: 0.5, reach: 1150, detail: 330, traffic: 44 },
 };
 const Grade = {
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uExposure: { value: 1.3 }, uSpeed: { value: 0 }, uFade: { value: 1 }, uGrain: { value: 0.03 }, uRes: { value: new THREE.Vector2(1, 1) } },

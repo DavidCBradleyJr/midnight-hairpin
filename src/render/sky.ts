@@ -3,18 +3,18 @@ import { mulberry, fbm } from '../world/rng';
 import type { Terrain } from '../world/terrain';
 
 /** Night sky, moon, distant ridges and the city far below. */
-export function buildSky(terrain: Terrain) {
+export function buildSky(terrain: Terrain | null = null) {
   const group = new THREE.Group();
-  const uniforms = { uDawn: { value: 0 }, uTime: { value: 0 } };
+  const uniforms = { uDawn: { value: 0 }, uTime: { value: 0 }, uCity: { value: 1 } };
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms,
     vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 d; uniform float uDawn, uTime;
+    fragmentShader: `varying vec3 d; uniform float uDawn, uTime, uCity;
       float h(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
       void main(){ vec3 v = normalize(d); float up = max(v.y, 0.);
         vec3 c = mix(vec3(.012,.02,.042), vec3(.0022,.0042,.013), pow(up, .45));
-        float city = exp(-pow(max(0., v.y + .02) * 7., 1.)) * smoothstep(.1, -.9, v.x); c += vec3(.085,.043,.021) * city;
+        float city = exp(-pow(max(0., v.y + .02) * 7., 1.)) * mix(smoothstep(.1, -.9, v.x), 1., uCity); c += mix(vec3(.085,.043,.021), vec3(.05,.034,.034), uCity) * city;
         vec3 m = normalize(vec3(-.55,.42,.72)); float md = dot(v, m); 
         c += vec3(.75,.8,.9) * smoothstep(.99965,.99975, md) * (.75 + .25 * n(v * 160.)) * 2.4; c += vec3(.045,.06,.09) * pow(max(md,0.), 90.) + vec3(.012,.017,.028) * pow(max(md,0.), 9.);
         float cl = n(v * vec3(3.,9.,3.) + uTime * .004) * .6 + n(v * vec3(7.,20.,7.)) * .4; cl = smoothstep(.45,.85, cl) * smoothstep(.0,.25, v.y);
@@ -24,7 +24,7 @@ export function buildSky(terrain: Terrain) {
         c += uDawn * mix(vec3(.55,.24,.15), vec3(.05,.09,.2), pow(up, .4));
         gl_FragColor = vec4(c, 1.); }`,
   });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 24), mat); dome.frustumCulled = false; dome.renderOrder = -10; group.add(dome);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 24), mat); dome.frustumCulled = false; dome.renderOrder = -10; group.add(dome); dome.layers.enable(1); if (!terrain) return { group, dome, uniforms };
 
   const cx = (terrain.minX + terrain.maxX) / 2, cz = (terrain.minZ + terrain.maxZ) / 2;
   // ridgelines

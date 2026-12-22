@@ -11,12 +11,12 @@ export interface World {
   group: THREE.Group; road: Road; terrain: Terrain; lamps: Lamp[];
   chunks: { object: THREE.Object3D; s: number; near?: boolean }[];
   laybyS: number; startS: number; finishS: number; splits: number[];
-  finishLight: THREE.Mesh[];
+  finishLight: THREE.Mesh[]; flora: { trunk: THREE.BufferGeometry; crowns: THREE.BufferGeometry[]; far: THREE.BufferGeometry; leaf: THREE.Material; bark: THREE.Material; ground: THREE.Material };
 }
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 /** Collects quads into one geometry. */
-class Quads {
+export class Quads {
   p: number[] = []; uv: number[] = []; idx: number[] = []; c: number[] = [];
   vert(x: number, y: number, z: number, u: number, v: number, col = 1) { this.p.push(x, y, z); this.uv.push(u, v); this.c.push(col, col, col); return this.p.length / 3 - 1; }
   quad(a: number, b: number, c: number, d: number) { this.idx.push(a, b, c, a, c, d); }
@@ -29,7 +29,7 @@ class Quads {
 }
 
 /** Sweep a cross-section along the road. profile: [lateral d, height, v] per point, evaluated for each s. */
-function sweep(road: Road, from: number, to: number, step: number, uScale: number, profile: (s: number) => [number, number, number][], shade?: (s: number, j: number) => number) {
+export function sweep(road: Road, from: number, to: number, step: number, uScale: number, profile: (s: number) => [number, number, number][], shade?: (s: number, j: number) => number) {
   const q = new Quads(), p = V(); let prev: number[] = [];
   for (let s = from; ; s = Math.min(to, s + step)) {
     const row = profile(s).map(([d, h, v], j) => { road.place(s, d, p); return q.vert(p.x, p.y + h, p.z, v, s * uScale, shade ? shade(s, j) : 1); });
@@ -39,8 +39,8 @@ function sweep(road: Road, from: number, to: number, step: number, uScale: numbe
   return q;
 }
 
-export function buildWorld(road: Road): World {
-  const group = new THREE.Group(), terrain = new Terrain(road), lamps: Lamp[] = [], chunks: World['chunks'] = [];
+export function buildWorld(road: Road, outer?: (x: number, z: number) => { y: number; gap: number }): World {
+  const group = new THREE.Group(), terrain = new Terrain(road, outer), lamps: Lamp[] = [], chunks: World['chunks'] = [];
   const r = mulberry(2024), pt = newPoint(), p = V(), n = road.length;
   const tag = (name: string) => road.tags.find(t => t.tag === name)!;
   const CH = 120;
@@ -216,7 +216,7 @@ export function buildWorld(road: Road): World {
   const spot = V(), quat = new THREE.Quaternion(), up = V(0, 1, 0);
   for (let z = terrain.minZ + 8; z < terrain.maxZ - 8; z += 5.4) for (let x = terrain.minX + 8; x < terrain.maxX - 8; x += 5.4) {
     const px = x + (r() - 0.5) * 4.2, pz = z + (r() - 0.5) * 4.2, q = terrain.near(px, pz);
-    if (q.dist < 6.4 || q.dist > 215) continue;
+    if (q.dist < 6.4 || q.dist > 215 || q.dist > 30 && terrain.gap(px, pz) < 9) continue;
     const dens = fbm(px * 0.012 + 5, pz * 0.012, 3), vista = (px < 20 && q.dist < 60 && fbm(px * 0.008, pz * 0.006 + 50, 2) > 0.56);
     if (r() > (q.dist < 40 ? 0.9 : 0.62) * smoothstep(0.24, 0.5, dens) || vista) continue;
     const tags = road.tags.filter(t => ['summit', 'layby', 'vending'].includes(t.tag)); if (tags.some(t => q.i >= t.from && q.i <= t.to) && q.dist < 13) continue;
@@ -359,5 +359,5 @@ export function buildWorld(road: Road): World {
   gantry(finishS, 'ゴール', 'FINISH', '#ffb020');
   const len = finishS - startS;
   console.info(`world: ${trees} trees, ${chunks.length} road chunks, race ${len} m`);
-  return { group, road, terrain, lamps, chunks, laybyS: (lay.from + lay.to) / 2, startS, finishS, splits: [0.25, 0.5, 0.75].map(f => Math.round(startS + len * f)), finishLight };
+  return { group, road, terrain, lamps, chunks, laybyS: (lay.from + lay.to) / 2, startS, finishS, splits: [0.25, 0.5, 0.75].map(f => Math.round(startS + len * f)), finishLight, flora: { trunk, crowns, far: farCrown, leaf: leafMat, bark: barkMat, ground: groundMat } };
 }
