@@ -59,7 +59,7 @@ export class Line {
   }
 }
 
-const YG = 0.008, YC = 0.15, TRIM = 0.3, GRIP = 0.95, SLIP = 0.07, LK = 0.35;
+const YG = 0.008, YC = 0.15, TRIM = 0.3, GRIP = 1.06, SLIP = 0.07, LK = 0.35;
 const BEND: [number, number][] = [[24, 200], [12, 200], [6, 160], [3, 120]];
 /** Drives a Vehicle through the same controls and physics the player has. */
 export class Driver {

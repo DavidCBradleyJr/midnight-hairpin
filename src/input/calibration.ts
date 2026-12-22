@@ -50,10 +50,12 @@ export function pressedButton(base: DeviceState[], now: DeviceState[]): ButtonMa
 /** Two pedals sharing one axis rest in the middle and move opposite ways. */
 export const isCombined = (a?: AxisMap, b?: AxisMap) => !!a && !!b && a.device === b.device && a.axis === b.axis && Math.sign(a.to - a.from) !== Math.sign(b.to - b.from);
 
-/** Keyboard/pad steering: speed-aware limit so a held key uses the grip available, not full lock. */
-export function assistedLimit(speed: number, peakAngle: number, wheelbase: number, maxAngle: number, slip: number): number {
-  const grip = 9.2 / Math.max(16, speed * speed) * wheelbase; // Ackermann angle at the grip limit
-  return Math.min(1, (grip + peakAngle * 0.95 + Math.abs(slip) * 0.5) / maxAngle);
+/** Keyboard/pad/touch steering: a held key asks for as much turn as the tires have, not more. `slip` is + when the car is sliding to its left. */
+export function assistedLimit(speed: number, peakAngle: number, wheelbase: number, maxAngle: number, slip: number, side = 0): number {
+  const grip = 9.4 / Math.max(16, speed * speed) * wheelbase; // Ackermann angle at the grip limit
+  const catching = Math.max(0, -slip * side); // steering into a slide needs, and gets, more lock
+  const loose = Math.max(0, slip * side - 0.09); // and holding the key into one that has started asks for less
+  return Math.min(1, Math.max(0.01, grip + peakAngle * 0.3 + catching * 1.1 - loose) / maxAngle);
 }
 export function slew(value: number, target: number, rise: number, fall: number, dt: number): number {
   const rate = Math.abs(target) > Math.abs(value) && value * target >= 0 ? rise : fall, d = target - value;

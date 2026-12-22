@@ -1,7 +1,7 @@
 import { Road } from '../src/world/road';
 import { kurosugi } from '../src/data/kurosugi';
 import { kaze, mochiKei } from '../src/data/cars';
-import { Vehicle, STEP } from '../src/physics/vehicle';
+import { Vehicle, STEP, wetShare } from '../src/physics/vehicle';
 import { Line, Driver, type DriverStyle } from '../src/physics/driver';
 const road = new Road(kurosugi);
 // straight-line figures on a flat road
@@ -13,7 +13,7 @@ for (const spec of [kaze, mochiKei]) {
   console.log(spec.name, { t100: t100.toFixed(2), quarter: q.toFixed(2), top: top.toFixed(0), stop100: (c.road.s - s0).toFixed(1), drift: c.road.d.toFixed(2) });
 }
 const run = (spec: typeof kaze, style: DriverStyle, from = 560, to = 2560, log = false) => {
-  const car = new Vehicle(spec, road); const mu = Math.min(spec.tires.muFront, spec.tires.muRear) * spec.tires.wetGrip;
+  const car = new Vehicle(spec, road); const mu = Math.min(spec.tires.muFront, spec.tires.muRear) * wetShare(spec.tires.wetGrip, 0.45);
   const line = new Line(road, style, spec.halfWidth, mu); const drv = new Driver(car, line, style);
   car.reset(from, line.d[from], 0);
   let t = 0, hits = 0, maxSlip = 0, maxLat = 0, was = 0, maxV = 0;

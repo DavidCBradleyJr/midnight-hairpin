@@ -9,6 +9,7 @@ describe('axis mapping', () => {
   it('steers to the right as positive, either way round, off-centre included', () => { const s = { device: 'a', axis: 0, left: -1, center: 0.1, right: 1 }; expect(mapSteer(0.1, s)).toBe(0); expect(mapSteer(1, s)).toBe(1); expect(mapSteer(-1, s)).toBe(-1); const r = { device: 'a', axis: 0, left: 1, center: 0, right: -1 }; expect(mapSteer(-0.5, r)).toBeCloseTo(0.5); expect(mapSteer(0.02, { ...r, dead: 0.05 })).toBe(0); });
   it('matches the rim to the car, whatever the base rotation', () => { const max = 0.6, ratio = 14; const at = (rot: number, deg: number) => rimToRoad(deg / (rot / 2), rot, ratio, max); expect(at(900, 90)).toBeCloseTo(at(540, 90), 9); expect(at(900, 450)).toBeLessThanOrEqual(1); });
   it('keeps keyboard lock small at speed and full when parking', () => { expect(assistedLimit(2, 0.12, 2.5, 0.6, 0)).toBe(1); expect(assistedLimit(45, 0.12, 2.5, 0.6, 0)).toBeLessThan(0.3); });
+  it('gives a held key more lock to catch a slide and less to feed one', () => { const at = (slip: number, side: number) => assistedLimit(30, 0.15, 2.5, 0.66, slip, side); expect(at(-0.3, 1)).toBeGreaterThan(at(0, 1) * 2); expect(at(0.3, 1)).toBeLessThan(at(0, 1)); expect(at(-0.3, -1)).toBeLessThan(at(0, -1)); });
 });
 describe('detection by movement', () => {
   it('picks the axis that moved, on the device that moved', () => { expect(biggestMove([dev([0, 0]), dev([0], [], 'pedals')], [dev([0.1, 0]), dev([0.8], [], 'pedals')])).toMatchObject({ device: 'pedals', axis: 0, to: 0.8 }); });

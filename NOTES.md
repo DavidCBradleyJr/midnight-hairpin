@@ -32,12 +32,20 @@ Off at start, first enabled at 20%, hard ceiling 80%, full-scale change limited 
 ## Tuning values
 | | Hayate S20 (player) | Komame Turbo (Mochi) |
 |---|---|---|
-| 0-100 km/h | 8.1 s | 9.7 s |
-| Quarter mile | 15.8 s | 17.5 s |
-| Top speed | 238 km/h | 185 km/h |
-| 100-0 | 42.9 m | 40.9 m |
+| 0-100 km/h | 7.9 s | 9.7 s |
+| Quarter mile | 15.7 s | 17.5 s |
+| Top speed | 239 km/h | 185 km/h |
+| 100-0 | 37.6 m | 37.5 m |
+| Cornering, damp street | 0.94 to 1.03 g | about 1 g |
 
-Mochi takes about 118 s. Simulated players (`npx vite-node tools/balance.ts`): first drive 125 s, casual 114 s, good 103 s, fast 97 s. These stand in for people and need checking against real first attempts.
+Grip (`npx vite-node tools/grip.ts [wetness] [stability]` prints cornering, slides and recoveries for each car):
+- Rear tires grip a little more than fronts, so cars push wide before they spin. Past the peak a tire keeps 90% of its grip.
+- A damp street costs about 4% grip, rain about 14% (`wetShare`).
+- Keyboard, pad and touch steering ask for the turn the tires can give (`assistedLimit`), with extra lock only to catch a slide. A real wheel is never limited.
+- Traction control allows less wheelspin while cornering. Stability control acts past 5 degrees of slide, stays off on the handbrake, and scales with the setting.
+- Rivals' `mu`, `corner` and `brake` are set against these tires. Change them together.
+
+Mochi takes about 101 s. Simulated players (`npx vite-node tools/balance.ts`): first drive 118 s, casual 108 s, good 96 s, fast 90 s. These stand in for people and need checking against real first attempts.
 Payout: first win ¥60,000, repeat ¥30,000, clean +¥10,000, up to +¥10,000 for margin, a loss pays ¥5,000.
 
 ## Tools

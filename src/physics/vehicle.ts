@@ -37,6 +37,8 @@ export function gripCurve(rho: number, slide: number): number {
   const f = (2 * rho) / (1 + rho * rho);
   return slide + (1 - slide) * f;
 }
+/** Share of dry grip left on this road: a damp street costs a few percent, standing water costs the tire's full wet penalty. */
+export const wetShare = (wetGrip: number, wet: number) => 1 - (1 - wetGrip) * clamp((wet - 0.3) / 0.5, 0, 1);
 export function lookup(curve: [number, number][], x: number): number {
   if (x <= curve[0][0]) return curve[0][1];
   for (let i = 1; i < curve.length; i++) if (x <= curve[i][0]) {
@@ -127,7 +129,9 @@ export class Vehicle {
       throttle = up ? 0 : clamp((matched - this.rpm) / 900, 0, 0.9); // downshift blip
     }
     if (this.assists.tc && gb.gear !== 0) {
-      const over = clamp((drivenSlip - t.peakSlip * 1.25) * 9, 0, 0.92);
+      // A tire that is already busy cornering has less left to drive with, so the slip allowed shrinks with it.
+      const a = spec.drive.frontShare > 0.5 ? 0 : 2, busy = Math.max(Math.abs(w[a].tan), Math.abs(w[a + 1].tan)) / t.peakAngle;
+      const over = clamp((drivenSlip - t.peakSlip * Math.max(0.3, Math.sqrt(Math.max(0, 1.2 - busy * busy)))) * 11, 0, 0.94);
       this.tcCut += (over - this.tcCut) * Math.min(1, dt * 40);
       throttle *= 1 - this.tcCut;
     } else this.tcCut = 0;
@@ -210,7 +214,7 @@ export class Vehicle {
 
     // --- tires ------------------------------------------------------------------------
     let Fx = 0, Fy = 0, Mz = 0;
-    const wetMu = 1 - (1 - t.wetGrip) * this.wet / 0.45;
+    const wetMu = wetShare(t.wetGrip, this.wet);
     // Reflected inertia keeps the driven wheels stable against the engine.
     const refl = e.inertia * ratio * ratio * engage / 2;
     for (let i = 0; i < 4; i++) {
@@ -268,10 +272,9 @@ export class Vehicle {
     this.v += (ayT + gv - this.r * this.u) * dt;
     this.r += Mz / spec.yawInertia * dt;
     if (this.assists.stability > 0 && speed > 6) {
-      // Damps only the part of the yaw rate the road direction does not explain.
-      const path = -(this.v * 0) + ayT / Math.max(8, speed);
-      const over = this.r - path;
-      if (Math.abs(this.slipAngle) > 0.1) this.r -= clamp(over, -1, 1) * this.assists.stability * 1.5 * dt;
+      // Stability control: about what one braked front wheel can do, and only once the tail is past a normal cornering angle.
+      const slip = this.slipAngle, excess = Math.abs(slip) - 0.09, over = this.r - ayT / Math.max(8, speed);
+      if (excess > 0 && c.handbrake < 0.3) this.r += clamp(Math.sign(slip) * excess * 14 - over * 2.5, -2.4, 2.4) * this.assists.stability * dt;
     }
     if (speed < 0.6 && (c.brake > 0.05 || c.handbrake > 0.05)) { const q = Math.max(0, 1 - dt * 25); this.u *= q; this.v *= q; this.r *= q; }
 

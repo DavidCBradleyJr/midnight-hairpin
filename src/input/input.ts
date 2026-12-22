@@ -61,7 +61,9 @@ export class Input {
     }
     const L = this.heldKey('left'), R = this.heldKey('right');
     this.rim = null; this.hGear = null; this.look = (this.held('lookRight') ? 1 : 0) - (this.held('lookLeft') ? 1 : 0); this.lookY = 0;
-    const limit = car ? assistedLimit(car.u, car.spec.tires.peakAngle, car.spec.wheelbase, car.spec.steering.maxAngle, car.slipAngle) : 1;
+    const pad = this.source === 'gamepad' ? [...(navigator.getGamepads?.() ?? [])].find(q => q?.connected && q.mapping === 'standard')?.axes[0] ?? 0 : 0;
+    const side = Math.sign(this.source === 'touch' ? this.touch.steer : this.source === 'gamepad' ? pad : (R ? 1 : 0) - (L ? 1 : 0));
+    const limit = car ? assistedLimit(car.u, car.spec.tires.peakAngle, car.spec.wheelbase, car.spec.steering.maxAngle, car.slipAngle, side) : 1;
     let hb = this.heldKey('handbrake') ? 1 : 0;
     if (this.source === 'wheel' && prof) {
       const ax = (m: { device: string; axis: number }) => readAxis(by(m.device), m.axis);
