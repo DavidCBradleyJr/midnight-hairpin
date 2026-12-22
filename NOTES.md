@@ -37,13 +37,18 @@ Payout: first win ¥60,000, repeat ¥30,000, clean +¥10,000, up to +¥10,000 fo
 | Road, trees, signs, cockpit, Mochi's van, textures | Generated in code |
 | Four songs in `public/radio` | Generated in code by `tools/music`. Placeholders |
 | Engine, tyres, turbo, wind | Synthesised live |
-| Player car body | Tripo text to 3D, model v3.5-20261108, 2026-12-22, private model. Not in the game yet |
+| Player car body | Tripo text to 3D, model v3.5-20261108, 2026-12-22, private model. In the game as `public/models/hayate.glb`, 0.9 MB |
 
 Tripo prompt, car 1: "Original fictional 1990s Japanese-style two-door sports coupe, front engine rear wheel drive street tuner car", with a long low hood, slim rectangular headlights, four small round tail lights, wide fenders, pearl white paint, dark glass, five-spoke bronze wheels, and no logos, badges or text.
+
+`tools/build-car.mjs` turns the raw file into a body, a distance version and one wheel used four times, removes the badges and plate text the generator added, and moves the wheels to the right pivots. The cockpit is separate and built in code. The paint colour and lights are applied by `src/render/playerbody.ts`.
+
+The generated shape is close to real late-1990s Japanese coupes. Decide before launch whether to restyle it.
 
 ## Not verified
 - Frame rate on a real graphics card. All checks so far ran on a software renderer.
 - How any of the audio sounds.
+- The generated car from every angle in daylight.
 - Any real wheel, controller or phone.
 - Whether the title is already used by another game.
 - Japanese signs rely on fonts installed on the player's computer.
